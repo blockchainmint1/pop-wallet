@@ -1,7 +1,13 @@
-import type { Charity } from "./charities";
+import { CHOSEN_CHARITY_KEY, type Charity } from "./charities";
 
 /** Where this phone keeps its own copy of the choice. */
 export type ChoiceStore = { get: () => string | null; set: (code: string | null) => void };
+
+/** This phone's own copy of the choice. */
+export const phoneChoiceStore: ChoiceStore = {
+  get: () => localStorage.getItem(CHOSEN_CHARITY_KEY),
+  set: (code) => (code ? localStorage.setItem(CHOSEN_CHARITY_KEY, code) : localStorage.removeItem(CHOSEN_CHARITY_KEY)),
+};
 
 /**
  * How sure the page is about the saved choice:

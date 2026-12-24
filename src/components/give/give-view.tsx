@@ -65,7 +65,7 @@ export function GiveView(props: {
           </p>
         )}
         <p className="mt-3 text-xs text-muted-foreground">
-          When you pay at a store in the giving program, 8% goes to your cause, 2% supports the program, and the store gets 90%. It's paid in full.
+          When you pay at a store in the giving program, 8% goes to your cause, 2% supports the program, and the store gets 90%. It's paid in full. Very small payments (under 50 cents at most stores) go fully to the store.
           With no cause picked, your payments go fully to the store.
         </p>
         {check === "unconfirmed" && (

@@ -6,8 +6,8 @@ import { approvePayment, notApprovedMessage } from "@/lib/wallet/payment-approva
 import { BottomNav, BottomNavSpacer } from "@/components/bottom-nav";
 import { GiveView } from "@/components/give/give-view";
 import type { CauseListState } from "@/lib/give/selection";
-import { changeChoice, loadChoice, type ChoiceStore, type ServerCheck } from "@/lib/give/choice-client";
-import { CHARITIES, CHOSEN_CHARITY_KEY, findByCode, parseSignedCauses, type Charity } from "@/lib/give/charities";
+import { changeChoice, loadChoice, phoneChoiceStore as choiceStore, type ServerCheck } from "@/lib/give/choice-client";
+import { CHARITIES, findByCode, parseSignedCauses, type Charity } from "@/lib/give/charities";
 import { getSignedCauses } from "@/lib/give/causes.functions";
 import { getGiveRecipient, setGiveRecipient } from "@/lib/give/recipient.functions";
 import { ownerEnvelope } from "@/lib/wallet/nfc-cards";
@@ -26,12 +26,6 @@ export const Route = createFileRoute("/give")({
   }),
   component: GivePage,
 });
-
-/** This phone's own copy of the choice. */
-const choiceStore: ChoiceStore = {
-  get: () => localStorage.getItem(CHOSEN_CHARITY_KEY),
-  set: (code) => (code ? localStorage.setItem(CHOSEN_CHARITY_KEY, code) : localStorage.removeItem(CHOSEN_CHARITY_KEY)),
-};
 
 function GivePage() {
   const [chosen, setChosen] = useState<string | null>(null);

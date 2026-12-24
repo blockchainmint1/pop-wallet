@@ -33,3 +33,22 @@ export function giveSelection(saved: string | null | undefined, list: Charity[],
 export function isChosenCause(selection: GiveSelection, c: Charity): boolean {
   return selection.state === "chosen" && selection.cause.address === c.address;
 }
+
+/**
+ * The one line under "Give" on the POP page. `on` is true only when a named
+ * cause is receiving a share, which is when the tile shows its tick.
+ */
+export function giveTileLine(selection: GiveSelection): { text: string; on: boolean } {
+  switch (selection.state) {
+    case "chosen":
+      return { text: `Giving to ${selection.cause.name}`, on: true };
+    case "checking":
+      return { text: "Checking your cause…", on: false };
+    case "not-listed":
+      return { text: "Your cause isn't in the program right now", on: false };
+    case "unavailable":
+      return { text: "A cause is saved. Tap to see it.", on: false };
+    default:
+      return { text: "Pick a church or charity to support", on: false };
+  }
+}

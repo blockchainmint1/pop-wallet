@@ -180,3 +180,14 @@ describe("GIVE-002: the page when the server could not confirm the choice", () =
     expect(p.hasStop).toBe(false);
   });
 });
+
+describe("the Give tile on the POP page", () => {
+  it("names the cause with a tick only when a listed cause is receiving a share", async () => {
+    const { giveSelection, giveTileLine } = await import("@/lib/give/selection");
+    expect(giveTileLine(giveSelection(MONSON, afterCodes, "verified"))).toEqual({ text: "Giving to Monson Church", on: true });
+    expect(giveTileLine(giveSelection(null, afterCodes, "verified"))).toEqual({ text: "Pick a church or charity to support", on: false });
+    expect(giveTileLine(giveSelection(MONSON, [], "loading")).on).toBe(false);
+    expect(giveTileLine(giveSelection(MONSON, [], "unavailable"))).toEqual({ text: "A cause is saved. Tap to see it.", on: false });
+    expect(giveTileLine(giveSelection("TpSaAdcdekunSpEFbXkx6NTr4RGvqioYxR", afterCodes, "verified")).on).toBe(false);
+  });
+});

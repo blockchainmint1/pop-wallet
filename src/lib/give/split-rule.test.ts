@@ -53,3 +53,49 @@ describe("Give split happens only when store is in Give AND payer picked a recip
   it("cause not on NectarPay list means no split", () =>
     expect(giveSplitFor({ egiving: inGive, recipientCode: "OTHER", causes, programAddress: P, total: 100, merchant: M })).toBeNull());
 });
+
+describe("giveSplitOutcome: the reason a Give store payment is not split", () => {
+  const ADDR = "Ttc7sFh1nXkQ8m3pYwV2bR9dLzJ6uE4Q3gj";
+  const PROGRAM_ADDR = "TnrA8dWd4eYZekRVHXZjmwMznEDsVGdpsg";
+  const list = [{ code: ADDR, name: "Canyon Church of Christ", city: "", blurb: "", address: ADDR, featured: false }];
+  const base = { egiving: { accepted: true, discountPct: 10 }, recipientCode: ADDR, causes: list, programAddress: PROGRAM_ADDR, merchant: "TtByTRQK44F3CRWci6EekmZ2Gc8jjN9gvt" };
+  const run = async (over: Record<string, unknown>) => {
+    const { giveSplitOutcome, giveSplitFor, noSplitNote } = await import("./split-rule");
+    const opts = { ...base, total: 25, ...over } as Parameters<typeof giveSplitOutcome>[0];
+    const out = giveSplitOutcome(opts);
+    expect(giveSplitFor(opts)).toEqual(out.split); // one rule: the split is the same either way
+    return { ...out, note: noSplitNote(out.reason) };
+  };
+
+  it("a $0.23 bill at a 10% store is under the 50 cent minimum, and the checkout says so", async () => {
+    const r = await run({ total: 0.23 });
+    expect(r.split).toBeNull();
+    expect(r.reason).toEqual({ why: "below-minimum", minimumUsd: 0.5 });
+    expect(r.note).toBe("Give starts at $0.50 at this store, so this payment goes fully to the store.");
+  });
+
+  it("at exactly the minimum the payment splits 0.45 / 0.04 / 0.01", async () => {
+    const r = await run({ total: 0.5 });
+    expect(r.reason).toBeNull();
+    expect(r.split!.recipients.map((x) => x.amount)).toEqual([0.45, 0.04, 0.01]);
+    expect(r.note).toBeNull();
+  });
+
+  it("a store's own higher minimum is the one quoted", async () => {
+    const r = await run({ total: 3, egiving: { accepted: true, discountPct: 10, merchantMinimumUsd: 5 } });
+    expect(r.reason).toEqual({ why: "below-minimum", minimumUsd: 5 });
+  });
+
+  it("names each other reason, and says nothing at a store that is not in Give", async () => {
+    expect((await run({ egiving: { accepted: false, discountPct: null } })).reason).toEqual({ why: "not-give-store" });
+    expect((await run({ egiving: { accepted: false, discountPct: null } })).note).toBeNull();
+    expect((await run({ recipientCode: null })).reason).toEqual({ why: "no-cause" });
+    expect((await run({ causes: null })).reason).toEqual({ why: "unavailable" });
+    expect((await run({ recipientCode: "TpSaAdcdekunSpEFbXkx6NTr4RGvqioYxR" })).reason).toEqual({ why: "cause-not-listed" });
+    expect((await run({ programAddress: null })).reason).toEqual({ why: "unavailable" });
+    expect((await run({ egiving: { accepted: true, discountPct: 10, programAddress: "TpSaAdcdekunSpEFbXkx6NTr4RGvqioYxR" } })).reason).toEqual({ why: "unavailable" });
+    for (const over of [{ recipientCode: null }, { causes: null }, { recipientCode: "TpSaAdcdekunSpEFbXkx6NTr4RGvqioYxR" }]) {
+      expect((await run(over)).note).toMatch(/goes fully to the store/);
+    }
+  });
+});

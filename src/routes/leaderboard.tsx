@@ -6,6 +6,7 @@ import {
   ArrowLeft,
   CalendarDays,
   Check,
+  CheckCircle2,
   ChevronLeft,
   ChevronRight,
   Copy,
@@ -33,6 +34,8 @@ import { useAuth } from "@/hooks/use-auth";
 import { getMyHmeAffiliate } from "@/lib/hme.functions";
 import { openHmeLogin } from "@/lib/hme";
 import { shareLink } from "@/lib/share-link";
+import { useGiveSelection } from "@/lib/give/use-give-selection";
+import { giveTileLine } from "@/lib/give/selection";
 import { QRCodeSVG } from "qrcode.react";
 
 export const Route = createFileRoute("/leaderboard")({
@@ -113,7 +116,7 @@ function PageHeader() {
 }
 
 function PopPage() {
-  const { address, status } = useWallet();
+  const { address, status, mnemonic } = useWallet();
   const { user, loading: authLoading } = useAuth();
   const fetchAffiliate = useServerFn(getMyHmeAffiliate);
   const memberId = user?.app_metadata?.["hme_member_id"];
@@ -137,6 +140,7 @@ function PopPage() {
   const [loadingMine, setLoadingMine] = useState(false);
   const [copied, setCopied] = useState(false);
   const [showQr, setShowQr] = useState(false);
+  const giveTile = giveTileLine(useGiveSelection(mnemonic));
   const qrBox = useRef<HTMLDivElement>(null);
   // Bring the code clear of the bottom bar when it opens, so it can be scanned straight away.
   useEffect(() => {
@@ -448,8 +452,9 @@ function PopPage() {
                   <span className="block font-display text-base font-semibold uppercase tracking-wide">
                     Give
                   </span>
-                  <span className="mt-0.5 block text-xs text-muted-foreground">
-                    Pick a church or charity to support
+                  <span data-give-tile className={`mt-0.5 flex items-center gap-1 text-xs ${giveTile.on ? "text-foreground" : "text-muted-foreground"}`}>
+                    {giveTile.on ? <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-primary" aria-hidden /> : null}
+                    <span className="min-w-0 truncate">{giveTile.text}</span>
                   </span>
                 </span>
                 <span className="shrink-0 text-right">
