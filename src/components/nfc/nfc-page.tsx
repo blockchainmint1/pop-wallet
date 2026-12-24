@@ -539,13 +539,14 @@ export function NfcPage({ cardId }: { cardId?: string }) {
     );
 
   const shown = cardId ? (data?.cards ?? []).filter((c) => c.id === cardId) : [];
+  const gone = !!cardId && flow[cardId]?.kind === "removed";
   if (cardId)
     return (
       <div className="mx-auto max-w-md space-y-4 p-4 pb-28">
         <Link to="/nfc" className="inline-flex items-center gap-1 text-sm text-muted-foreground">
           <ArrowLeft className="h-4 w-4" /> All cards
         </Link>
-        {data && shown.length === 0 && <p className="text-center text-sm text-muted-foreground">Card not found.</p>}
+        {data && shown.length === 0 && <p className="text-center text-sm text-muted-foreground">{gone ? "This card has been removed." : "Card not found."}</p>}
         {!data && <p className="text-center text-sm text-muted-foreground">Loading card…</p>}
         {renderCards(shown)}
       </div>
