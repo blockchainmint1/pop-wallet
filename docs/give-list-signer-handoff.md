@@ -2,6 +2,7 @@
 
 - **Date:** 2026-12-24
 - **Branch:** `fix/give-list-signer`, from main `8f8baff`
+- **Code commit:** `fbea314`
 - **Status:** implemented, type-checked, tested. **Not merged, not deployed.**
 
 ## Why
