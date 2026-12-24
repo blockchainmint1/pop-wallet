@@ -5,7 +5,7 @@ import * as bitcoin from "bitcoinjs-lib";
 import * as ecc from "@bitcoinerlab/secp256k1";
 import { TXC_NETWORK } from "./txc.server";
 import { isRelayableOmniPayload } from "./wallet/transaction-policy";
-import { splitSats } from "./txc-parts";
+import { MAX_TXC_PARTS, splitSats } from "./txc-parts";
 
 bitcoin.initEccLib(ecc);
 
@@ -279,9 +279,8 @@ export async function buildUnsignedSend(opts: {
   const parts = opts.txcParts ?? 1;
   if (opts.txcParts !== undefined && opts.asset === "tsd" && opts.txcAmount === undefined)
     throw new Error("There is no TXC to deliver as several coins");
-  const pieces = splitSats(BigInt(recipientSats), parts);
-  if (opts.txcParts !== undefined && (parts < 2 || pieces.some((sats) => sats < BigInt(DUST_SATS))))
-    throw new Error("That is too little TXC to deliver as several coins");
+  if (opts.txcParts !== undefined && (!Number.isInteger(parts) || parts < 2 || parts > MAX_TXC_PARTS))
+    throw new Error("Invalid number of coins");
 
   const vsizeFor = (n: number) =>
     10 + 148 * n + 34 * (1 + parts) + (opReturnScript ? 10 + opReturnLen : 0);
@@ -309,6 +308,9 @@ export async function buildUnsignedSend(opts: {
   if (opReturnScript) psbt.addOutput({ script: opReturnScript, value: 0n });
   // Every coin goes to the one recipient, and change stays last, exactly where
   // it is in an unsplit send, so the token layer reads the same recipient.
+  // The sizes are worked out here, from the final recipient amount.
+  const pieces = splitSats(BigInt(recipientSats), parts);
+  if (pieces.some((sats) => sats < BigInt(DUST_SATS))) throw new Error("That is too little TXC to deliver as several coins");
   for (const sats of pieces) psbt.addOutput({ address: opts.to, value: sats });
   if (change >= DUST_SATS) psbt.addOutput({ address: opts.from, value: BigInt(change) });
 
