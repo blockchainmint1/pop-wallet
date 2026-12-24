@@ -14,6 +14,7 @@ import { UnlockScreen } from "@/components/wallet/unlock-screen";
 import { getAddressChainSummary } from "@/lib/chain-public.functions";
 import { prepareSend, broadcastSignedTx } from "@/lib/send.functions";
 import { signPsbt } from "@/lib/wallet/sign";
+import { txcPartsFor } from "@/lib/txc-parts";
 import { approvePayment, notApprovedMessage } from "@/lib/wallet/payment-approval";
 import { nfcLinkCard, nfcListCards, nfcUpdateCard, nfcKillCard } from "@/lib/nfc-cards.functions";
 import { normalizeUid, pocketAddress, pocketKeyHex, ownerEnvelope, signPocketSend, nfcPocketPath } from "@/lib/wallet/nfc-cards";
@@ -151,12 +152,16 @@ export function NfcPage({ cardId }: { cardId?: string }) {
     // Face ID / fingerprint first, while the tap still counts on phone browsers.
     if (!(await approvePayment(mnemonic, "Approve loading this card"))) return toast.error(notApprovedMessage("payment"));
     if (!window.confirm(`Send ${tsd ? `${tsd} TSD` : ""}${tsd && txc ? " and " : ""}${txc ? `${txc} TXC` : ""} from your wallet to “${c.label}”?`)) return;
+    // Fee TXC arrives as several separate coins, so back-to-back taps each
+    // spend their own confirmed coin instead of waiting on the tap before.
+    const coins = txcPartsFor(Math.round(txc * 1e8));
+    const split = coins > 1 ? { txcParts: coins } : {};
     setFunding(true);
     try {
       if (tsd > 0 && txc > 0) {
         // One transaction carries both the TSD and the TXC — a second send
         // right after the first would collide with it in the mempool.
-        const intent = { asset: "tsd" as const, from: address, to: c.address, amount: tsd, txcAmount: txc };
+        const intent = { asset: "tsd" as const, from: address, to: c.address, amount: tsd, txcAmount: txc, ...split };
         const built = await prep({ data: intent });
         const raw = signPsbt(built.psbtBase64, mnemonic, intent);
         const r = await bcast({ data: { rawHex: raw } });
@@ -165,7 +170,7 @@ export function NfcPage({ cardId }: { cardId?: string }) {
       } else {
         for (const [asset, amount] of [["tsd", tsd], ["txc", txc]] as const) {
           if (!amount) continue;
-          const intent = { asset, from: address, to: c.address, amount };
+          const intent = { asset, from: address, to: c.address, amount, ...(asset === "txc" ? split : {}) };
           const built = await prep({ data: intent });
           const raw = signPsbt(built.psbtBase64, mnemonic, intent);
           const r = await bcast({ data: { rawHex: raw } });
