@@ -29,7 +29,7 @@ It does three things well:
 | **Earn POP** | Every confirmed purchase at a NectarPay merchant earns **1 POP per $1**, rounded up, with fireworks when it lands. POP is a reward and not a currency to trade. |
 | **Give while you shop** | If the store is in the Give program and you've picked a cause, one payment splits on the spot: **90% to the store, 8% to your cause, 2% to the Give program**. NectarPay still records the sale as paid in full. |
 
-On top of that: tap-to-pay NFC cards, Face ID or fingerprint unlock, a merchant map, an in-app Help center, and a top-up path from the TSD bridge.
+On top of that: tap-to-pay NFC cards, Face ID or fingerprint unlock, a merchant map, an in-app Help center, and two ways to top up: buy TSD from a person on [Seeds](https://seeds.honest.money/p2p), the ecosystem's peer-to-peer marketplace, or send stablecoins through the TSD bridge.
 
 > **Your keys, your money.** The 12-word recovery phrase is created on your device and encrypted with your password. It never reaches our servers. Reloading the page locks the wallet.
 
