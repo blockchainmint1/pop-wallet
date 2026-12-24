@@ -112,7 +112,7 @@ Points for the auditor:
 
 1. Telegram: set the secret `TELEGRAM_BOT_TOKEN` (the bot's token from BotFather) with `bin/secret`, run
    `bin/up cryptopop`, then register the webhook once at
-   `https://wallet.cryptopop.org/api/public/telegram/webhook` (the server's main address) with the secret token
+   `https://app.cryptopop.org/api/public/telegram/webhook` with the secret token
    `base64url(sha256("telegram-webhook:" + token))`. The exact commands are in the selfhost guide
    (`docs/hme-wallet.md`, step 8), with this app's address in place of the HME wallet's.
 2. Maps: create a Maps JavaScript API key restricted to `*.cryptopop.org/*`, set it as

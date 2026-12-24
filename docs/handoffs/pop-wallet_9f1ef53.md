@@ -77,11 +77,11 @@ New tests in this range: `src/lib/give/charities.test.ts` (5 cases added), `src/
 - Honest Money sign-in end to end: still failing for the owner. The wallet's log shows no attempt reaching it,
   which points at Honest Money's side of the hand-back.
 - Known gap, not addressed here: the wallet does not check that `MINTER_WIF` belongs to the POP token's issuer.
-- Two live addresses serve this app: `wallet.cryptopop.org` (the server's main address, where the sign-in
-  service lives) and `app.cryptopop.org`. On `app.cryptopop.org` the last step of member sign-in is blocked by
+- Two live addresses serve this app. On 24 Dec 2026 the server's main address (where the sign-in service
+  lives) was `wallet.cryptopop.org`, and on `app.cryptopop.org` the last step of member sign-in was blocked by
   the site's own content security policy (`connect-src 'self'` does not cover the other address). Observed from
-  the live response headers on 24 Dec 2026; not changed in this submission. The owner is deciding whether one
-  address should redirect to the other.
+  the live response headers; no application code is involved. The owner's decision: `app.cryptopop.org` becomes
+  the main address and `wallet.cryptopop.org` redirects to it (a server setting, outside this repository).
 
 ## Responses by finding ID
 
