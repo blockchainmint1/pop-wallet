@@ -47,3 +47,16 @@
 ## Deployment order
 
 Database changes first (`0020_hme_link_confirmations`, `20261224170000_clear_push_tokens`), then the app.
+
+## Correction after the release review (branch `fix/privacy-card-key`, not on main)
+
+The release review found the sentence added in `cdbc989`, "We never receive your recovery phrase or private keys", too broad: linking a Tap-to-Pay card sends that card's own pocket key to the server (`src/components/nfc/nfc-page.tsx`, `nfcLinkCard` in `src/lib/nfc-cards.functions.ts`), where it is stored encrypted. Agreed; the sentence was the developer's addition, not the auditor's text.
+
+`src/routes/privacy.tsx`, section 12, text only:
+
+- "We never receive your recovery phrase or your main wallet's private keys."
+- Cloud backup: encrypted on the device before upload, so the stored copy cannot be opened without the password.
+- Card item now says the phone sends the card's own pocket key to the server, which stores it encrypted.
+
+No code path changes.
+

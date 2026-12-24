@@ -271,13 +271,16 @@ function PrivacyPage() {
               device with your password and saves the encrypted wallet in your
               browser&apos;s local storage. Clearing your browser data can remove that
               copy, so keep your recovery phrase somewhere safe. We never receive your
-              recovery phrase or private keys. If you turn on cloud backup, the wallet
-              encrypts the backup on your device before uploading it.
+              recovery phrase or your main wallet&apos;s private keys. If you turn on
+              cloud backup, the wallet encrypts the backup on your device before
+              uploading it, so what is stored is a copy that cannot be opened without
+              your password.
             </p>
             <p>
               Two optional features share keys for separate sub-pockets only (never
-              your main wallet): (1) Tap-to-Pay NFC cards hold an encrypted per-card
-              pocket key on our server so a card tap can pay without your phone; and
+              your main wallet): (1) when you link a Tap-to-Pay NFC card, your phone
+              sends that card&apos;s own pocket key to our server, which stores it
+              encrypted so a card tap can pay without your phone; and
               (2) Trading-pocket links (such as Seeds) seal a dedicated trading-pocket
               key on your device for that approved ecosystem site when you explicitly
               approve trading access — revoking a trading link asks the site to stop
