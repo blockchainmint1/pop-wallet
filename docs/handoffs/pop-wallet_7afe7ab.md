@@ -141,3 +141,19 @@ with register settlement; the stale-device checkout test.
 Telegram, from the owner's server on 2026-12-24: `nfc_wallet_telegram` has no unique rule on `tg_chat_id`, the
 owner's code was stored for the right wallet and remained unlinked. The cause of the failed link is still open;
 the bot's registered webhook address has not been read yet.
+
+## After the review (added 2026-12-24; the reviewed commit is unchanged)
+
+Audit verdict on `7afe7ab`: **Conditional approval**, report `docs/audits/pop-wallet_7afe7ab.md` on
+`auditor/reports` at `37565adf9721da08057c6e890e767500a25db52f`. POP-003 and GIVE-003 closed.
+
+**Cached Give policy — owner's decision.** The report asked the owner to confirm the cached-choice policy,
+including the case where the account lookup succeeds at review and fails at final confirmation: if the split is
+identical, the payment proceeds with the review wording already shown. The owner's answer, 2026-12-24: "Accept
+and merge". The behaviour at `7afe7ab` is accepted as it is. The auditor's suggested browser exercise of a
+lookup failure at review and again at confirmation has not been run.
+
+**Still open before general rollout** (from the report's release order): the staging and real-node checks,
+coordination with the other holder of the issuer key, the Telegram webhook destination and live link test,
+phone sharing, and Give checkout below and at the minimum with register settlement. **The missing 1 POP award
+remains on hold; this merge does not authorise a resend.**
