@@ -23,7 +23,7 @@ export const Route = createFileRoute("/privacy")({
 });
 
 function PrivacyPage() {
-  const updated = "May 14, 2026";
+  const updated = "December 24, 2026";
   return (
     <div className="relative min-h-screen overflow-hidden bg-background text-foreground">
       {/* Cinematic fixed background */}
@@ -264,14 +264,15 @@ function PrivacyPage() {
             </p>
           </Section>
 
-          <Section title="12. POP Wallet mobile app">
+          <Section title="12. POP Wallet on the web">
             <p>
-              The POP Wallet app for iOS and Android is a self-custody wallet. Your
-              recovery phrase and private keys are generated on your phone, encrypted
-              with your password, and stored in the device's secure enclave (iOS
-              Keychain / Android Keystore). We never receive them unless you
-              deliberately turn on encrypted cloud backup — and that backup is
-              encrypted with your password before it leaves the device.
+              POP Wallet is a self-custody wallet that runs in your browser and can be
+              added to your home screen. It encrypts your recovery phrase on your
+              device with your password and saves the encrypted wallet in your
+              browser&apos;s local storage. Clearing your browser data can remove that
+              copy, so keep your recovery phrase somewhere safe. We never receive your
+              recovery phrase or private keys. If you turn on cloud backup, the wallet
+              encrypts the backup on your device before uploading it.
             </p>
             <p>
               Two optional features share keys for separate sub-pockets only (never
@@ -299,10 +300,10 @@ function PrivacyPage() {
                 success or failure result.
               </li>
               <li>
-                <strong className="text-white">Notifications</strong> — the wallet
-                does not send push notifications. An earlier app version could store a
-                device push token if you opted in; any such token is removed when you
-                delete your account.
+                <strong className="text-white">Notifications</strong> — the web
+                wallet does not send push notifications. Earlier app versions could
+                store a device token if you opted in. Those stored tokens have been
+                deleted.
               </li>
               <li>
                 <strong className="text-white">Buying TSD from a person</strong> — the
@@ -321,8 +322,8 @@ function PrivacyPage() {
             <p>
               You can delete your account from inside the app at any time: open{" "}
               <strong className="text-white">Wallet settings → Delete my account</strong>.
-              This immediately removes your sign-in, your encrypted cloud backup, and
-              any push devices. Removing the wallet from a device is separate — use{" "}
+              This immediately removes your sign-in and your encrypted cloud backup.
+              Removing the wallet from a device is separate — use{" "}
               <strong className="text-white">Remove wallet from this device</strong>,
               and keep your recovery phrase if you ever want it back.
             </p>
