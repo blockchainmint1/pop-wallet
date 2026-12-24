@@ -6,6 +6,7 @@ import * as bitcoin from "bitcoinjs-lib";
 import * as ecc from "@bitcoinerlab/secp256k1";
 import { TXC_NETWORK } from "./txc.server";
 import { isRelayableOmniPayload } from "./wallet/transaction-policy";
+import { MAX_TXC_PARTS, splitSats } from "./txc-parts";
 
 bitcoin.initEccLib(ecc);
 
@@ -220,6 +221,10 @@ export async function buildUnsignedSend(opts: {
    *  along in the same transaction; for a TXC send `amount` is ignored. The
    *  caller reads the exact figure from `recipientSats` and checks it on-device. */
   sweepTxc?: boolean;
+  /** Deliver the recipient's TXC as this many separate coins (2 to 8) of the
+   *  same total. Used when funding a card pocket; the wallet checks the exact
+   *  coins on-device. */
+  txcParts?: number;
 }): Promise<UnsignedSend & { recipientSats: number; remainingInputs: number }> {
   const network = TXC_NETWORK;
   if (opts.asset !== "tsd" && opts.asset !== "txc") throw new Error("POP rewards cannot be sent or spent");
@@ -279,8 +284,15 @@ export async function buildUnsignedSend(opts: {
   const used: Utxo[] = [];
   let inputSats = 0;
 
+  // The recipient's coins: one, unless asked for the same total as several.
+  const parts = opts.txcParts ?? 1;
+  if (opts.txcParts !== undefined && opts.asset === "tsd" && opts.txcAmount === undefined)
+    throw new Error("There is no TXC to deliver as several coins");
+  if (opts.txcParts !== undefined && (!Number.isInteger(parts) || parts < 2 || parts > MAX_TXC_PARTS))
+    throw new Error("Invalid number of coins");
+
   const vsizeFor = (n: number) =>
-    10 + 148 * n + 34 * 2 + (opReturnScript ? 10 + opReturnLen : 0);
+    10 + 148 * n + 34 * (1 + parts) + (opReturnScript ? 10 + opReturnLen : 0);
 
   // Pick coins first (no network), then fetch every prev-tx hex in parallel.
   if (opts.sweepTxc) {
@@ -314,7 +326,12 @@ export async function buildUnsignedSend(opts: {
   if (change < 0) throw new Error("Not enough TXC to cover the amount plus network fee.");
 
   if (opReturnScript) psbt.addOutput({ script: opReturnScript, value: 0n });
-  psbt.addOutput({ address: opts.to, value: BigInt(recipientSats) });
+  // Every coin goes to the one recipient, and change stays last, exactly where
+  // it is in an unsplit send, so the token layer reads the same recipient.
+  // The sizes are worked out here, from the final recipient amount.
+  const pieces = splitSats(BigInt(recipientSats), parts);
+  if (pieces.some((sats) => sats < BigInt(DUST_SATS))) throw new Error("That is too little TXC to deliver as several coins");
+  for (const sats of pieces) psbt.addOutput({ address: opts.to, value: sats });
   if (change >= DUST_SATS) psbt.addOutput({ address: opts.from, value: BigInt(change) });
 
   return {

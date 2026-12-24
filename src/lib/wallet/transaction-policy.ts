@@ -1,6 +1,7 @@
 import { base64, createBase58check } from "@scure/base";
 import { sha256 } from "@noble/hashes/sha256";
 import { Transaction, RawTx } from "@scure/btc-signer";
+import { MAX_TXC_PARTS, splitSats } from "../txc-parts";
 
 export type SendIntent = {
   asset: "tsd" | "txc";
@@ -9,6 +10,13 @@ export type SendIntent = {
   amount: number;
   /** Extra TXC delivered to the same recipient inside a TSD send (one tx, no mempool conflict). */
   txcAmount?: number;
+  /**
+   * Deliver the recipient's TXC as this many separate coins (2 to 8) instead of
+   * one, all to the same recipient and adding up to exactly the same total.
+   * Used when funding a card pocket. The coins' sizes are worked out here from
+   * the total, never taken from the server.
+   */
+  txcParts?: number;
 };
 export const MAX_SEND_FEE_SATS = 1_000_000; // 0.01 TXC, never set by the server
 const check = createBase58check(sha256);
@@ -78,6 +86,16 @@ export function validateSend(psbt: string, intent: SendIntent, ownedAddresses: s
   if (recipientAmount < 10_000n) throw new Error("Payment is below the network minimum");
   if (intent.asset === "txc" && Math.abs(intent.amount * 1e8 - Math.round(intent.amount * 1e8)) > 1e-6)
     throw new Error("TXC amounts must use at most eight decimal places");
+  // The recipient's coins: one, unless the request asks for the same total as several.
+  let parts = 1;
+  if (intent.txcParts !== undefined) {
+    if (!Number.isInteger(intent.txcParts) || intent.txcParts < 2 || intent.txcParts > MAX_TXC_PARTS)
+      throw new Error("Invalid number of coins");
+    if (intent.asset === "tsd" && intent.txcAmount === undefined) throw new Error("There is no TXC to deliver as several coins");
+    parts = intent.txcParts;
+  }
+  const expected = splitSats(recipientAmount, parts);
+  if (expected.some((sats) => sats < 10_000n)) throw new Error("Payment is below the network minimum");
   const tokenScript = intent.asset === "tsd" ? tsdScript(intent.amount) : null;
   let recipientCount = 0, changeCount = 0, tokenCount = 0;
   let outputTotal = 0n;
@@ -85,15 +103,18 @@ export function validateSend(psbt: string, intent: SendIntent, ownedAddresses: s
     const out = tx.getOutput(i);
     if (!out.script || out.amount === undefined || out.amount < 0n) throw new Error("Invalid payment output");
     outputTotal += out.amount;
-    if (equal(out.script, targetScript) && out.amount === recipientAmount) recipientCount++;
-    else if (equal(out.script, sourceScript) && out.amount >= 10_000n) changeCount++;
+    const match = equal(out.script, targetScript) ? expected.indexOf(out.amount) : -1;
+    if (match >= 0) {
+      expected.splice(match, 1); // each expected coin may be matched once
+      recipientCount++;
+    } else if (equal(out.script, sourceScript) && out.amount >= 10_000n) changeCount++;
     else if (tokenScript && equal(out.script, tokenScript) && out.amount === 0n) tokenCount++;
     else throw new Error("The payment contains an unexpected recipient, amount, or token");
   }
-  if (recipientCount !== 1 || changeCount > 1 || tokenCount !== (tokenScript ? 1 : 0))
+  if (recipientCount !== parts || expected.length !== 0 || changeCount > 1 || tokenCount !== (tokenScript ? 1 : 0))
     throw new Error("The payment outputs do not match your request");
   const fee = inputTotal - outputTotal;
-  const maximumBySize = BigInt((10 + 148 * tx.inputsLength + 34 * 2 + (tokenScript ? 30 : 0)) * 200 + 9_999);
+  const maximumBySize = BigInt((10 + 148 * tx.inputsLength + 34 * (1 + parts) + (tokenScript ? 30 : 0)) * 200 + 9_999);
   if (fee <= 0n || fee > BigInt(MAX_SEND_FEE_SATS) || fee > maximumBySize)
     throw new Error("The network fee exceeds the wallet's safety limit");
   return { feeSats: Number(fee), inputs: [...outpoints] };
