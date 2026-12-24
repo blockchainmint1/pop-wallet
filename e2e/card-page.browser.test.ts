@@ -20,7 +20,6 @@ describe.skipIf(!BASE)("card page in a browser", () => {
   const calls: string[] = [];
   const dialogs: string[] = [];
   const pageErrors: string[] = [];
-  let listed = true;
 
   /** After a reload the wallet asks for its password again, as it does for a real owner. */
   const open = async () => {
@@ -36,13 +35,14 @@ describe.skipIf(!BASE)("card page in a browser", () => {
     if (SHOTS) await page.screenshot({ path: `${SHOTS}/${name}.png`, fullPage: true });
   };
 
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- stands in for seven differently-shaped server calls
   async function answer(name: string, data: any): Promise<unknown> {
     const card = chain.card(!chain.state.disabled.length);
     switch (name) {
       case "nfcListCards":
         return {
           botName: null, telegramCode: null, telegramLinked: false, usedIndices: [card.index],
-          cards: listed && !chain.state.killed.length
+          cards: !chain.state.killed.length
             ? [{ id: card.id, label: "Blue card", uidHint: "A1B2", index: card.index, address: card.address, perTapUsd: 25, dailyUsd: 100, pinAboveUsd: 50, enabled: card.enabled, locked: false, payments: [] }]
             : [],
         };
