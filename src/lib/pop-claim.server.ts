@@ -2,7 +2,7 @@ import { nectarPayPartnerKey } from "@/lib/nectarpay-key.server";
 /**
  * POP for spending at NectarPay merchants.
  * NectarPay decides how many POP a sale earned (POST /api/public/v1/pop/claim,
- * HMAC-signed with NFC_PAY_SECRET); we send the POP once per invoice.
+ * HMAC-signed with NECTARPAY_KEY); we send the POP once per invoice.
  * Sales that aren't confirmed yet (or are held) are queued in pop_claims and retried.
  */
 import { afterResponse } from "./background.server";

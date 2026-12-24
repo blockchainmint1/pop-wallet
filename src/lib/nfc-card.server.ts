@@ -1,4 +1,4 @@
-import { nectarPayPartnerKey } from "@/lib/nectarpay-key.server";
+import { nectarPayPartnerKey, nectarPayPartnerKeySource } from "@/lib/nectarpay-key.server";
 // NFC tap-to-pay card service (server only).
 // Holds ONLY per-card pocket keys (m/44'/696969'/1110'/0/N), encrypted at rest.
 // Main wallet keys never reach the server.
@@ -56,7 +56,7 @@ export async function verifyPartner(ts: string | null, sig: string | null, conte
     console.warn(`[card/pay] rejected: ${why}`, {
       ts, sigLen: sig?.length ?? 0, bodyLen: content.length,
       skewSec: ts && /^\d+$/.test(ts) ? Math.round(Date.now() / 1000 - Number(ts)) : null,
-      secretFp: secret ? await secretPrint(secret) : null, secretLen: secret?.length ?? 0,
+      secretFp: secret ? await secretPrint(secret) : null, secretLen: secret?.length ?? 0, secretSource: nectarPayPartnerKeySource() ?? null,
     });
     return false;
   };

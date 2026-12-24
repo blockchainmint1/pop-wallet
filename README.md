@@ -162,7 +162,7 @@ The browser only gets publishable values, which come from `.env`. Private keys a
 | Area | Secrets |
 |---|---|
 | TEXITcoin node and POP minting | `TXC_RPC_URL`, `TXC_RPC_USER`, `TXC_RPC_PASS`, `TXC_WIF`, `TXC_TOKEN_ID`, `TXC_TSD_TOKEN_ID` |
-| NectarPay | `NECTARPAY_PARTNER_KEY` (with `NFC_PAY_SECRET` kept as a legacy fallback), `NECTARPAY_REWARDS_SECRET` |
+| NectarPay | `NECTARPAY_KEY` (the per-partner key from NectarPay admin; `NECTARPAY_PARTNER_KEY` and `NFC_PAY_SECRET` are read only as legacy fallbacks), `NECTARPAY_REWARDS_SECRET` |
 | NFC cards | `CARD_KEY_ENC` |
 | TSD bridge | `TSD_PARTNER_SECRET` |
 | Honest Money ecosystem | `HME_ECOSYSTEM`, `ECOSYSTEM_SITES_URL` |

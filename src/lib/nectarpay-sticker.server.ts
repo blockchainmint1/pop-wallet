@@ -1,7 +1,7 @@
 import { nectarPayPartnerKey } from "@/lib/nectarpay-key.server";
 /**
  * NectarPay printed-sticker partner API (POST /api/public/v1/stickers/{lookup,invoice}).
- * Requests are HMAC-signed with NFC_PAY_SECRET; replies are signed back and bound
+ * Requests are HMAC-signed with NECTARPAY_KEY; replies are signed back and bound
  * to our exact request, so a tampered store wallet address is rejected.
  */
 import { claimHeaders } from "./pop-claim.server";
