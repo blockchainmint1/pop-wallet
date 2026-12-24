@@ -115,14 +115,22 @@ export const nfcUpdateCard = createServerFn({ method: "POST" })
     if (b.newTelegramCode) {
       const r = crypto.getRandomValues(new Uint8Array(8));
       const code = "CP" + Array.from(r, (x) => "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"[x % 32]).join("");
-      await sb.from("nfc_wallet_telegram").upsert(
+      const { error } = await sb.from("nfc_wallet_telegram").upsert(
         { owner_address: data.owner, tg_code: code, tg_chat_id: null } as never,
         { onConflict: "owner_address" },
       );
+      if (error) {
+        console.error("[telegram link] making a code failed:", error.code ?? "database error");
+        throw new Error("Couldn't make a Telegram code just now. Please try again.");
+      }
       return { ok: true };
     }
     if (b.clearTelegram) {
-      await sb.from("nfc_wallet_telegram").delete().eq("owner_address", data.owner);
+      const { error } = await sb.from("nfc_wallet_telegram").delete().eq("owner_address", data.owner);
+      if (error) {
+        console.error("[telegram link] unlinking failed:", error.code ?? "database error");
+        throw new Error("Couldn't unlink Telegram just now. Please try again.");
+      }
       return { ok: true };
     }
     if (!b.id) throw new Error("Card not found");

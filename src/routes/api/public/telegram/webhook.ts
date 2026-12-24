@@ -1,4 +1,4 @@
-// Telegram bot updates: card approval buttons and "/start CODE" enrollment.
+// Telegram bot updates: card approval buttons and linking a chat to a wallet by code.
 import { createFileRoute } from "@tanstack/react-router";
 
 export const Route = createFileRoute("/api/public/telegram/webhook")({
@@ -32,17 +32,21 @@ export const Route = createFileRoute("/api/public/telegram/webhook")({
 
         const msg = u.message;
         const text: string = msg?.text ?? "";
-        const code = /^\/start\s+(CP[A-Z0-9]{8})$/.exec(text.trim())?.[1];
-        if (code && msg?.chat?.id) {
-          const { data } = await sb.from("nfc_wallet_telegram")
-            .update({ tg_chat_id: String(msg.chat.id), tg_code: null } as never)
-            .eq("tg_code", code).select("owner_address");
-          await s.tg("sendMessage", {
-            chat_id: msg.chat.id,
-            text: data?.length
-              ? "You're linked! You'll now get tap alerts and approvals for every card on your CryptoPOP wallet."
-              : "That code didn't match a wallet. Make a new one in CryptoPOP → NFC Cards.",
-          });
+        const chatId = msg?.chat?.id;
+        if (chatId && text) {
+          const { readLinkMessage, linkReply } = await import("@/lib/telegram-link");
+          const m = readLinkMessage(text);
+          if (m.kind === "code") {
+            const { data, error } = await sb.from("nfc_wallet_telegram")
+              .update({ tg_chat_id: String(chatId), tg_code: null } as never)
+              .eq("tg_code", m.code).select("owner_address");
+            const outcome = error ? "error" : data?.length ? "linked" : "no-match";
+            // The code is single-use and already spent or wrong by now; log only the outcome.
+            console.log(`[telegram link] ${outcome}${error ? ` (${error.code ?? "database error"})` : ""}`);
+            await s.tg("sendMessage", { chat_id: chatId, text: linkReply(outcome) });
+          } else if (m.kind === "start") {
+            await s.tg("sendMessage", { chat_id: chatId, text: linkReply("need-code") });
+          }
         }
         return Response.json({ ok: true });
       },

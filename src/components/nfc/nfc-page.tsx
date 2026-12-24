@@ -595,16 +595,28 @@ export function NfcPage({ cardId }: { cardId?: string }) {
               <Button size="sm" variant="ghost" onClick={() => updateWallet({ clearTelegram: true }, "Telegram unlinked")}>Unlink</Button>
             </div>
           ) : data.telegramCode ? (
-            <div className="space-y-1 text-xs">
-              <p>Open Telegram and send this to the bot:</p>
+            <div className="space-y-2 text-xs">
               {data.botName ? (
-                <a className="font-mono underline" href={`https://t.me/${data.botName}?start=${data.telegramCode}`} target="_blank" rel="noreferrer">
-                  Open @{data.botName} (code {data.telegramCode})
-                </a>
+                <>
+                  <p>1. Open the bot in Telegram and press <span className="font-medium">Start</span>.</p>
+                  <Button asChild size="sm" variant="outline">
+                    <a href={`https://t.me/${data.botName}?start=${data.telegramCode}`} target="_blank" rel="noreferrer">Open @{data.botName}</a>
+                  </Button>
+                  <p>2. If the bot doesn't say you're linked, send it this code as a message:</p>
+                  <div className="flex items-center gap-2">
+                    <span data-telegram-code className="rounded-md border border-border px-2 py-1 font-mono text-sm tracking-wider">{data.telegramCode}</span>
+                    <Button size="sm" variant="outline" onClick={() => navigator.clipboard.writeText(data.telegramCode ?? "").then(() => toast.success("Code copied"), () => toast.error("Couldn't copy. Type the code instead."))}>
+                      Copy code
+                    </Button>
+                  </div>
+                </>
               ) : (
                 <p className="text-destructive">Telegram can't be reached from the wallet right now, so linking won't finish. Try again later.</p>
               )}
-              <Button size="sm" variant="ghost" onClick={refresh}>I've done it</Button>
+              <div className="flex flex-wrap gap-2">
+                <Button size="sm" variant="ghost" onClick={refresh}>I've done it</Button>
+                <Button size="sm" variant="ghost" onClick={() => updateWallet({ newTelegramCode: true }, "New code made")}>Make a new code</Button>
+              </div>
             </div>
           ) : (
             <Button size="sm" variant="outline" onClick={() => updateWallet({ newTelegramCode: true })}>Connect Telegram alerts</Button>
