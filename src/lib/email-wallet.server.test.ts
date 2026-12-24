@@ -3,6 +3,15 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 type Row = Record<string, unknown> & { id: string; status: string };
 const table: Row[] = [];
 const mint = vi.fn();
+/** Lets a test hold a reader after it has read its rows, the way a slow network would. */
+let afterRead: (() => Promise<void>) | null = null;
+const copy = (rows: Row[]) => rows.map((r) => ({ ...r }));
+const like = (value: unknown, pattern: string) => {
+  const p = pattern.toLowerCase(), v = String(value ?? "").toLowerCase();
+  const core = p.replace(/^\*|\*$/g, "");
+  if (p.startsWith("*") && p.endsWith("*")) return v.includes(core);
+  return p.endsWith("*") ? v.startsWith(core) : v === core;
+};
 
 /** Just enough of the database client for the award code: filter, insert once per sale, update, select. */
 function query() {
@@ -30,11 +39,32 @@ function query() {
     select() { return q; },
     eq(k: string, v: unknown) { filters.push((r) => r[k] === v); return q; },
     gte(k: string, v: string) { filters.push((r) => String(r[k]) >= v); return q; },
+    or(expr: string) {
+      const parts = expr.split(",").map((x) => /^(\w+)\.ilike\.(.+)$/.exec(x)!);
+      filters.push((r) => parts.some((m) => like(r[m[1]], m[2])));
+      return q;
+    },
+    not(k: string, op: string, pattern: string) {
+      if (op !== "ilike") throw new Error("only ilike is stood in for");
+      filters.push((r) => !like(r[k], pattern));
+      return q;
+    },
     order() { return q; },
     limit(n: number) { max = n; return q; },
-    single: async () => inserted ?? { data: run()[0] ?? null, error: null },
-    maybeSingle: async () => ({ data: run()[0] ?? null, error: null }),
-    then(resolve: (v: { data: Row[]; error: null }) => void) { resolve({ data: run(), error: null }); },
+    single: async () => inserted ?? { data: copy(run())[0] ?? null, error: null },
+    // Rows are handed out as copies, as a real database does: a reader keeps what it read.
+    maybeSingle: async () => {
+      const data = copy(run())[0] ?? null;
+      const hold = afterRead; afterRead = null;
+      if (hold) await hold();
+      return { data, error: null };
+    },
+    then(resolve: (v: { data: Row[]; error: null }) => void) {
+      const data = copy(run());
+      const hold = patch ? null : afterRead;
+      if (hold) { afterRead = null; void hold().then(() => resolve({ data, error: null })); }
+      else resolve({ data, error: null });
+    },
   };
   return q;
 }
@@ -49,6 +79,7 @@ const sale = (sourceId: string, amount = 5) => ({
 });
 
 beforeEach(() => {
+  afterRead = null;
   table.length = 0;
   mint.mockReset();
   vi.spyOn(console, "error").mockImplementation(() => {});
@@ -159,5 +190,94 @@ describe("catching up the backlog", () => {
     const [x, y] = await Promise.all([retryFailedAwards(), retryFailedAwards()]);
     expect(x.sent + y.sent).toBe(2);
     expect(mint).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("audit POP-001: a reader holding an out-of-date copy cannot send again", () => {
+  const UNCERTAIN = "broadcast failed: 502; node: rpc sendrawtransaction http 500";
+  const stale = (): Row => ({
+    id: "a", status: "failed", source: "nectarpay", source_id: "inv-a", wallet_address: WALLET, amount: 7, label: "Purchase @ Test Store",
+    error: NO_KEY, created_at: new Date(Date.now() - 3600_000).toISOString(),
+  });
+  /** Holds the next reader after its read until the returned function is called. */
+  const holdNextReader = () => {
+    let release = () => {};
+    const gate = new Promise<void>((r) => { release = r; });
+    afterRead = () => gate;
+    return release;
+  };
+
+  it("hourly catch-up: a second run that read the award before the first run's uncertain broadcast does not send it", async () => {
+    const { retryFailedAwards } = await import("./email-wallet.server");
+    table.push(stale());
+    const release = holdNextReader();
+    const slow = retryFailedAwards(); // reads "failed: no key", then is held
+    await Promise.resolve();
+    mint.mockRejectedValueOnce(new Error(UNCERTAIN));
+    expect(await retryFailedAwards()).toEqual({ sent: 0, failed: 1 }); // takes it, broadcast outcome unknown
+    expect(table[0]).toMatchObject({ status: "failed", error: UNCERTAIN });
+
+    mint.mockResolvedValue({ txHash: "9a".repeat(32), minterAddress: "issuer" });
+    release();
+    expect(await slow).toEqual({ sent: 0, failed: 0 });
+    expect(mint).toHaveBeenCalledTimes(1);
+    expect(table[0]).toMatchObject({ status: "failed", error: UNCERTAIN });
+  });
+
+  it("repeat claim: the same holds when the out-of-date reader is a repeated award call", async () => {
+    const { awardPop, retryFailedAwards } = await import("./email-wallet.server");
+    table.push(stale());
+    const release = holdNextReader();
+    const slow = awardPop(sale("inv-a", 7)); // duplicate → reads the failed award, then is held
+    await new Promise((r) => setTimeout(r, 0));
+    mint.mockRejectedValueOnce(new Error(UNCERTAIN));
+    await retryFailedAwards();
+    expect(table[0].error).toBe(UNCERTAIN);
+
+    mint.mockResolvedValue({ txHash: "9b".repeat(32), minterAddress: "issuer" });
+    release();
+    expect((await slow).status).toBe("duplicate");
+    expect(mint).toHaveBeenCalledTimes(1);
+    expect(table[0]).toMatchObject({ status: "failed", error: UNCERTAIN });
+  });
+
+  it("an award that failed again for a safe reason can still be taken by a later run", async () => {
+    const { retryFailedAwards } = await import("./email-wallet.server");
+    table.push(stale());
+    mint.mockRejectedValueOnce(new Error("issuer has no UTXOs — needs funding"));
+    expect(await retryFailedAwards()).toEqual({ sent: 0, failed: 1 });
+    mint.mockResolvedValue({ txHash: "9c".repeat(32), minterAddress: "issuer" });
+    expect(await retryFailedAwards()).toEqual({ sent: 1, failed: 0 });
+    expect(table[0].status).toBe("sent");
+  });
+});
+
+describe("audit POP-002: failures that are never resent cannot crowd out the ones that are", () => {
+  it("an eligible award behind sixty older excluded failures is still sent", async () => {
+    const { retryFailedAwards } = await import("./email-wallet.server");
+    const at = (minutesAgo: number) => new Date(Date.now() - minutesAgo * 60_000).toISOString();
+    for (let i = 0; i < 60; i++) {
+      table.push({
+        id: `x${i}`, status: "failed", source: "nectarpay", source_id: `inv-x${i}`, wallet_address: WALLET, amount: 1, label: null,
+        error: i % 2 ? "broadcast failed: 502; node: timeout" : "invalid_wallet_address", created_at: at(10_000 - i),
+      });
+    }
+    table.push({ id: "ok", status: "failed", source: "nectarpay", source_id: "inv-ok", wallet_address: WALLET, amount: 9, label: "Purchase @ Test Store", error: NO_KEY, created_at: at(5) });
+    mint.mockResolvedValue({ txHash: "9d".repeat(32), minterAddress: "issuer" });
+    expect(await retryFailedAwards()).toEqual({ sent: 1, failed: 0 });
+    expect(table.find((r) => r.id === "ok")!.status).toBe("sent");
+    expect(mint).toHaveBeenCalledTimes(1);
+    expect(table.filter((r) => r.id !== "ok").every((r) => r.status === "failed")).toBe(true);
+  });
+
+  it("a broadcast-step failure that also mentions a missing setting is left out by the query and by the final check", async () => {
+    const { retryFailedAwards } = await import("./email-wallet.server");
+    table.push({
+      id: "m", status: "failed", source: "nectarpay", source_id: "inv-m", wallet_address: WALLET, amount: 1, label: null,
+      error: "broadcast failed: explorer error page; node: TXC_RPC_URL (or TXC_RPC_ADDRESS) not configured", created_at: new Date().toISOString(),
+    });
+    mint.mockResolvedValue({ txHash: "9e".repeat(32), minterAddress: "issuer" });
+    expect(await retryFailedAwards()).toEqual({ sent: 0, failed: 0 });
+    expect(mint).not.toHaveBeenCalled();
   });
 });

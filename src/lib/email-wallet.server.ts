@@ -113,24 +113,36 @@ async function sendAward(awardId: string, walletAddress: string, amount: number,
  * because the network may have accepted it and a second send would pay twice.
  */
 export function neverLeftServer(error: string | null | undefined): boolean {
-  const e = error ?? "";
-  if (/^broadcast failed/i.test(e)) return false;
-  return /not configured|issuer has no UTXOs|insufficient TXC funds/i.test(e);
+  const e = (error ?? "").toLowerCase();
+  if (e.startsWith(BROADCAST_STEP.toLowerCase())) return false;
+  return NOT_SENT_FAILURES.some((p) => e.includes(p.toLowerCase()));
 }
+
+/** The only recorded failures that are ever sent again. The database query below is built from the same list. */
+const NOT_SENT_FAILURES = ["not configured", "issuer has no UTXOs", "insufficient TXC funds"] as const;
+const BROADCAST_STEP = "broadcast failed";
 
 const RESEND_WINDOW_MS = 31 * 24 * 3600 * 1000;
 
 type FailedAward = { id: string; wallet_address: string; amount: number; source: string; label: string | null; status: string; error: string | null; created_at: string };
 
-/** Take one failed award for sending. Only one caller wins, so it cannot be sent twice. */
+/**
+ * Take one failed award for sending. Only one caller wins, so it cannot be sent twice.
+ *
+ * `row` is a copy read earlier and may be out of date: another run can have
+ * taken the award, tried it, and failed at the broadcast step in the meantime.
+ * So the update succeeds only if the award is still failed for the very reason
+ * that made it safe to send. If the recorded failure has changed, nobody takes it.
+ */
 async function takeFailedAward(row: FailedAward): Promise<boolean> {
-  if (row.status !== "failed" || !neverLeftServer(row.error)) return false;
+  if (row.status !== "failed" || !row.error || !neverLeftServer(row.error)) return false;
   if (Date.now() - new Date(row.created_at).getTime() > RESEND_WINDOW_MS) return false;
   const { data } = await supabaseAdmin
     .from("pop_awards")
     .update({ status: "pending", error: null })
     .eq("id", row.id)
     .eq("status", "failed")
+    .eq("error", row.error)
     .select("id");
   return (data?.length ?? 0) === 1;
 }
@@ -160,9 +172,13 @@ export async function retryFailedAwards(limit = 5): Promise<{ sent: number; fail
     .select("id, wallet_address, amount, source, label, status, error, created_at")
     .eq("status", "failed")
     .gte("created_at", since)
+    // Chosen in the database, so failures that are never resent cannot crowd out the ones that are.
+    .or(NOT_SENT_FAILURES.map((p) => `error.ilike.*${p}*`).join(","))
+    .not("error", "ilike", `${BROADCAST_STEP}*`)
     .order("created_at")
     .limit(50);
   let sent = 0;
+  // neverLeftServer stays the final word on each row; the query only narrows what is looked at.
   for (const row of ((data ?? []) as FailedAward[]).filter((r) => neverLeftServer(r.error))) {
     if (sent >= limit) break;
     if (!(await takeFailedAward(row))) continue;
