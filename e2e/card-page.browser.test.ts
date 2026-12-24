@@ -13,13 +13,18 @@ const BASE = process.env.CARD_PAGE_URL;
 const SHOTS = process.env.CARD_PAGE_SHOTS;
 type Page = import("playwright").Page;
 
-describe.skipIf(!BASE)("card page in a browser", () => {
+// Run twice from a fresh browser: once where the transfer confirms normally,
+// once where the transfer lookup loses track of it (round 2 review).
+describe.skipIf(!BASE).each(["transfer confirms normally", "transfer lookup loses track"] as const)("card page in a browser: %s", (variant) => {
+  const lost = variant === "transfer lookup loses track";
   let browser: import("playwright").Browser;
   let page: Page;
   let chain: ReturnType<typeof fakeChain>;
   const calls: string[] = [];
   const dialogs: string[] = [];
   const pageErrors: string[] = [];
+  /** When set, the transfer lookup answers that it has no record of the transfer. */
+  let lookupLost = false;
 
   /** After a reload the wallet asks for its password again, as it does for a real owner. */
   const open = async () => {
@@ -65,7 +70,7 @@ describe.skipIf(!BASE)("card page in a browser", () => {
       }
       case "getTransferStatus": {
         const t = chain.txs.get(data.txid);
-        if (!t || t.state === "dropped") return { state: "missing", omniValid: null };
+        if (lookupLost || !t || t.state === "dropped") return { state: "missing", omniValid: null };
         return { state: t.state, omniValid: t.omniValid };
       }
       case "nfcUpdateCard":
@@ -169,7 +174,51 @@ describe.skipIf(!BASE)("card page in a browser", () => {
     expect(chain.state.killed).toEqual([]);
   }, 90_000);
 
-  it("once the network confirms, Check now removes the card", async () => {
+  // Round 2 review: the transfer has confirmed and the pocket reads empty, but
+  // the lookup has no record of it and the 20-minute wait is over.
+  it.skipIf(!lost)("when the transfer cannot be found, pressing Lost/Remove again keeps the card, as the page's own check does", async () => {
+    chain.confirm(chain.state.broadcasts[0]!);
+    lookupLost = true;
+    await page.evaluate(() => {
+      const key = Object.keys(localStorage).find((k) => k.startsWith("cryptopop.nfc.cardRemoval.v1."));
+      if (!key) throw new Error("no saved removal");
+      const saved = JSON.parse(localStorage.getItem(key)!);
+      for (const t of Object.values(saved.transfers) as { at: number }[]) t.at -= 21 * 60_000;
+      localStorage.setItem(key, JSON.stringify(saved));
+    });
+    await page.reload();
+    await open();
+    await page.getByText("Blue card").waitFor({ timeout: 60_000 });
+    const notFound = page.getByText(/no record of this transfer/);
+    await notFound.waitFor({ timeout: 30_000 });
+
+    // Opening the page runs the same check as "Check now": the card is kept.
+    expect(chain.state.killed).toEqual([]);
+
+    const before = calls.length;
+    await page.getByRole("button", { name: "Lost/Remove" }).click();
+    await expect.poll(() => calls.slice(before).includes("getTransferStatus"), { timeout: 30_000 }).toBe(true);
+    await notFound.waitFor({ timeout: 30_000 });
+    await shot("3b-not-found-kept");
+    expect(calls.slice(before)).not.toContain("nfcKillCard");
+    expect(chain.state.killed).toEqual([]);
+    expect(chain.state.broadcasts).toHaveLength(1);
+    expect(await page.getByText("Blue card").count()).toBe(1);
+  }, 120_000);
+
+  it.skipIf(!lost)("once the lookup finds the transfer again, the same button removes the card", async () => {
+    lookupLost = false;
+    await page.getByRole("button", { name: "Lost/Remove" }).click();
+    await page.getByText("This card has been removed.").waitFor({ timeout: 30_000 });
+    expect(await page.getByRole("button", { name: "Lost/Remove" }).count()).toBe(0);
+    await shot("4b-removed-after-lookup-recovered");
+    expect(chain.state.killed).toHaveLength(1);
+    expect(chain.state.walletTsd).toBe(42.5);
+    expect(chain.state.broadcasts).toHaveLength(1);
+    expect(pageErrors).toEqual([]);
+  }, 60_000);
+
+  it.skipIf(lost)("once the network confirms, Check now removes the card", async () => {
     chain.confirm(chain.state.broadcasts[0]!);
     await page.getByRole("button", { name: "Check now" }).click();
     await page.getByText("This card has been removed.").waitFor({ timeout: 30_000 });

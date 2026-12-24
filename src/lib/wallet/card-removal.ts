@@ -118,8 +118,9 @@ export type Outcome =
   | { kind: "needs-fee"; tsd: number; txc: number; transfer?: PendingTransfer }
   /** Move back finished: confirmed and the pocket is empty. */
   | { kind: "done"; transfer: PendingTransfer }
-  /** The card has been shut down and has left the list. */
-  | { kind: "removed"; transfer?: PendingTransfer }
+  /** The card has been shut down and has left the list. `tsdResidual` is TSD
+   *  under a cent that could not be sent and was left in the pocket. */
+  | { kind: "removed"; transfer?: PendingTransfer; tsdResidual: number }
   /** The pocket is empty but shutting the card down failed. It will be tried again. */
   | { kind: "remove-failed"; why: string; transfer?: PendingTransfer };
 
@@ -260,7 +261,8 @@ async function sendBatch(
 async function shutDown(
   deps: RemovalDeps,
   card: PocketCard,
-  transfer?: PendingTransfer,
+  transfer: PendingTransfer | undefined,
+  tsdResidual: number,
 ): Promise<Outcome> {
   try {
     await deps.kill(card.id);
@@ -268,7 +270,7 @@ async function shutDown(
     return { kind: "remove-failed", why: message(e, "Couldn't remove the card"), transfer };
   }
   deps.store.forget(card.id);
-  return { kind: "removed", transfer };
+  return { kind: "removed", transfer, tsdResidual };
 }
 
 /**
@@ -286,7 +288,9 @@ export async function moveBack(deps: RemovalDeps, card: PocketCard): Promise<Out
 /**
  * "Lost/Remove": turn the card off so taps stop at once, then start emptying
  * it. The card is shut down here only when its pocket is already empty and
- * settled; otherwise that waits for `reconcile` to see the funds home.
+ * settled and no transfer is on record. With a transfer on record the
+ * decision belongs to `reconcile`, so pressing this again can never remove a
+ * card that "Check now" would keep.
  * Throws if the card cannot be turned off: nothing else happens in that case.
  */
 export async function beginRemoval(deps: RemovalDeps, card: PocketCard): Promise<Outcome> {
@@ -296,7 +300,10 @@ export async function beginRemoval(deps: RemovalDeps, card: PocketCard): Promise
   const r = await sendBatch(deps, card);
   if (r.kind !== "empty") return r;
   if (!r.settled) return { kind: "busy" };
-  return shutDown(deps, card, deps.store.get(card.id) ?? undefined);
+  // A transfer on record has to be accounted for first, by the one rule that
+  // does that. An empty pocket alone does not show where its funds went.
+  if (deps.store.get(card.id)) return reconcile(deps, card);
+  return shutDown(deps, card, undefined, r.tsdResidual);
 }
 
 /**
@@ -328,7 +335,7 @@ export async function reconcile(deps: RemovalDeps, card: PocketCard): Promise<Ou
       : { kind: "more-coins", txc: pocket.txc, transfer };
   }
   if (!pocket.settled) return { kind: "busy" };
-  if (removing) return shutDown(deps, card, transfer);
+  if (removing) return shutDown(deps, card, transfer, pocket.tsdResidual);
   deps.store.clear(card.id);
   return p ? { kind: "done", transfer: p } : { kind: "idle" };
 }
@@ -348,7 +355,9 @@ export function keepCard(deps: RemovalDeps, card: PocketCard): void {
 /** The explicit override: remove the card now, whatever its pocket holds. The caller shows what that is first. */
 export async function forceRemove(deps: RemovalDeps, card: PocketCard): Promise<Outcome> {
   if (card.enabled) await deps.disable(card.id);
-  return shutDown(deps, card, deps.store.get(card.id) ?? undefined);
+  // The override does not read the pocket; the caller has just shown the owner what it holds.
+  const transfer = deps.store.get(card.id) ?? undefined;
+  return shutDown(deps, card, transfer, transfer?.tsdResidual ?? 0);
 }
 
 // ---------- Where pending transfers are kept ----------

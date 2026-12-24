@@ -17,6 +17,7 @@ import {
   type PendingTransfer,
 } from "./card-removal";
 import { fakeChain, feeFor } from "../test-support/fake-chain";
+import { removedText } from "./card-removal-text";
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -438,5 +439,122 @@ describe("Move back, keeping a card, and the override", () => {
     expect((await forceRemove(deps, chain.card(false))).kind).toBe("removed");
     expect(chain.state.killed).toHaveLength(1);
     expect(deps.store.tracked()).toEqual([]);
+  });
+});
+
+// Round 2 review: pressing Lost/Remove again must follow the same rule as Check now.
+describe("Lost/Remove pressed again while a transfer is on record", () => {
+  /** A transfer went out and confirmed; later the lookup cannot find it. */
+  async function lostTrack() {
+    const chain = fakeChain({ coins: [500_000], tsd: 3 });
+    const deps = chain.deps();
+    const transfer = sent(await beginRemoval(deps, chain.card()));
+    chain.confirm(transfer.txid);
+    chain.state.now += MISSING_GRACE_MS + 1;
+    const lookup = deps.status;
+    deps.status = async () => ({ state: "missing" });
+    return { chain, deps, transfer, restore: () => void (deps.status = lookup) };
+  }
+
+  it("keeps the card when the transfer cannot be found, exactly as Check now does", async () => {
+    const { chain, deps, transfer } = await lostTrack();
+    const check = await reconcile(deps, chain.card(false));
+    const again = await beginRemoval(deps, chain.card(false));
+    expect(check).toEqual({ kind: "not-found", transfer });
+    expect(again).toEqual(check);
+    expect(chain.state.killed).toEqual([]);
+    expect(deps.store.get(chain.card().id)?.txid).toBe(transfer.txid);
+    expect(deps.store.removing(chain.card().id)).toBe(true);
+  });
+
+  it("no order or number of presses removes it while the transfer is unaccounted for", async () => {
+    const { chain, deps } = await lostTrack();
+    for (let n = 0; n < 3; n++) {
+      expect((await beginRemoval(deps, chain.card(false))).kind).toBe("not-found");
+      expect((await moveBack(deps, chain.card(false))).kind).toBe("not-found");
+      expect((await continueEmptying(deps, chain.card(false))).kind).toBe("not-found");
+      expect((await reconcile(deps, chain.card(false))).kind).toBe("not-found");
+    }
+    expect(chain.state.killed).toEqual([]);
+    expect(chain.state.broadcasts).toHaveLength(1); // nothing was sent a second time either
+  });
+
+  it("removes it normally once the transfer is confirmed again, from either button", async () => {
+    for (const press of [reconcile, beginRemoval]) {
+      const { chain, deps, transfer, restore } = await lostTrack();
+      expect((await beginRemoval(deps, chain.card(false))).kind).toBe("not-found");
+      restore();
+      const out = await press(deps, chain.card(false));
+      expect(out).toMatchObject({ kind: "removed", transfer: { txid: transfer.txid } });
+      expect(chain.state.killed).toHaveLength(1);
+      expect(deps.store.tracked()).toEqual([]);
+    }
+  });
+
+  it("the explicit override still removes it, and only the override", async () => {
+    const { chain, deps } = await lostTrack();
+    expect((await beginRemoval(deps, chain.card(false))).kind).toBe("not-found");
+    expect(chain.state.killed).toEqual([]);
+    expect((await forceRemove(deps, chain.card(false))).kind).toBe("removed");
+    expect(chain.state.killed).toHaveLength(1);
+  });
+
+  it("while the transfer is still confirming, pressing again waits and removes nothing", async () => {
+    const chain = fakeChain({ coins: [500_000], tsd: 3 });
+    const deps = chain.deps();
+    sent(await beginRemoval(deps, chain.card()));
+    expect((await beginRemoval(deps, chain.card(false))).kind).toBe("waiting");
+    expect(chain.state.killed).toEqual([]);
+  });
+
+  it("a card that was already empty, with nothing on record, is still removed at once", async () => {
+    const chain = fakeChain({ coins: [], tsd: 0 });
+    const deps = chain.deps();
+    expect(await beginRemoval(deps, chain.card())).toEqual({ kind: "removed", transfer: undefined, tsdResidual: 0 });
+    expect(chain.state.killed).toHaveLength(1);
+  });
+});
+
+describe("TSD under a cent that cannot be sent is always reported at removal", () => {
+  it("when no transfer was needed: a pocket holding only a fraction of a cent", async () => {
+    const chain = fakeChain({ coins: [], tsd: 0.004 });
+    const deps = chain.deps();
+    const out = await beginRemoval(deps, chain.card());
+    expect(out).toEqual({ kind: "removed", transfer: undefined, tsdResidual: 0.004 });
+    expect(chain.state.broadcasts).toEqual([]);
+    expect(removedText("Coffee card", out as Extract<Outcome, { kind: "removed" }>)).toBe(
+      '"Coffee card" removed. 0.004 TSD was too small to send and was left in the card\'s pocket.',
+    );
+  });
+
+  it("when a transfer was needed: 1.001 TSD sends 1 and reports the rest", async () => {
+    const chain = fakeChain({ coins: [500_000], tsd: 1.001 });
+    const deps = chain.deps();
+    const transfer = sent(await beginRemoval(deps, chain.card()));
+    chain.confirm(transfer.txid);
+    const out = await reconcile(deps, chain.card(false));
+    expect(out).toMatchObject({ kind: "removed", tsdResidual: 0.001 });
+    const text = removedText("Coffee card", out as Extract<Outcome, { kind: "removed" }>, true);
+    expect(text).toContain("1.00 TSD and");
+    expect(text).toContain("is back in your wallet.");
+    expect(text).toContain("0.001 TSD was too small to send and was left in the card's pocket.");
+  });
+
+  it("says nothing extra when nothing was left", async () => {
+    const chain = fakeChain({ coins: [500_000], tsd: 2 });
+    const deps = chain.deps();
+    const transfer = sent(await beginRemoval(deps, chain.card()));
+    chain.confirm(transfer.txid);
+    const out = (await reconcile(deps, chain.card(false))) as Extract<Outcome, { kind: "removed" }>;
+    expect(out.tsdResidual).toBe(0);
+    expect(removedText("Coffee card", out)).toBe('"Coffee card" removed.');
+  });
+
+  it("the override reports what the recorded transfer left, without reading the pocket", async () => {
+    const chain = fakeChain({ coins: [500_000], tsd: 1.001 });
+    const deps = chain.deps();
+    sent(await beginRemoval(deps, chain.card()));
+    chain.state.offline = true;
+    expect(await forceRemove(deps, chain.card(false))).toMatchObject({ kind: "removed", tsdResidual: 0.001 });
   });
 });

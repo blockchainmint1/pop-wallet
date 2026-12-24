@@ -19,6 +19,7 @@ import { nfcLinkCard, nfcListCards, nfcUpdateCard, nfcKillCard } from "@/lib/nfc
 import { normalizeUid, pocketAddress, pocketKeyHex, ownerEnvelope, signPocketSend, nfcPocketPath } from "@/lib/wallet/nfc-cards";
 import { nfcReadAvailable, readCardId } from "@/lib/native/nfc";
 import { formatTxc } from "@/lib/send-sweep";
+import { received, removedText } from "@/lib/wallet/card-removal-text";
 import {
   beginRemoval, continueEmptying, devicePendingStore, forceRemove, keepCard, moveBack, reconcile,
   type Outcome, type PendingTransfer, type RemovalDeps,
@@ -31,11 +32,6 @@ type Bal = { tsd: number | null; txc: number | null };
 /** Enough TXC to pay for moving stuck TSD at any fee level; the unused part comes back with it. */
 const FEE_TOP_UP_TXC = 0.01;
 
-/** Exactly what the wallet receives from a transfer: the TSD and the whole TXC output. */
-function received(t: PendingTransfer): string {
-  const txc = `${formatTxc(t.txcSats)} TXC`;
-  return t.tsd > 0 ? `${t.tsd.toFixed(2)} TSD and ${txc}` : txc;
-}
 
 export function NfcPage({ cardId }: { cardId?: string }) {
   const { status, mnemonic, address } = useWallet();
@@ -142,7 +138,7 @@ export function NfcPage({ cardId }: { cardId?: string }) {
         const out = await reconcile(removal, c);
         setFlow((f) => ({ ...f, [c.id]: out }));
         if (out.kind === "removed") {
-          toast.success(`"${c.label}" removed. ${out.transfer ? `${received(out.transfer)} is back in your wallet.` : ""}`);
+          toast.success(removedText(c.label, out, true));
           changed = true;
         } else if (out.kind === "done") {
           toast.success(`Confirmed: ${received(out.transfer)} is back in your wallet.`);
@@ -292,7 +288,7 @@ export function NfcPage({ cardId }: { cardId?: string }) {
     if (!out) return;
     if (out.kind === "sent") toast.success(`${received(out.transfer)} sent to your wallet. Waiting for the network to confirm.`);
     else if (out.kind === "nothing") toast(out.tsdResidual > 0 ? `Nothing to move. ${out.tsdResidual} TSD is too small to send and stays in the pocket.` : "Nothing in this pocket to move");
-    else if (out.kind === "removed") toast.success(`"${c.label}" removed.`);
+    else if (out.kind === "removed") toast.success(removedText(c.label, out));
     else if (out.kind === "busy") toast("This pocket has a transaction still confirming. Try again in a few minutes.");
     else if (out.kind === "unknown") toast.error(out.why);
   }
@@ -321,7 +317,7 @@ export function NfcPage({ cardId }: { cardId?: string }) {
     const out = await act(c, (d) => reconcile(d, c), "Couldn't check the transfer");
     if (out?.kind === "idle") setFlow((f) => ({ ...f, [c.id]: { kind: "idle" } }));
     if (out?.kind === "removed" || out?.kind === "done") {
-      toast.success(out.kind === "removed" ? `"${c.label}" removed.` : `Confirmed: ${received(out.transfer)} is back in your wallet.`);
+      toast.success(out.kind === "removed" ? removedText(c.label, out) : `Confirmed: ${received(out.transfer)} is back in your wallet.`);
       await refresh();
     }
   }
@@ -341,7 +337,7 @@ export function NfcPage({ cardId }: { cardId?: string }) {
     const holds = b?.tsd == null || b?.txc == null ? "an unknown balance" : `${b.tsd.toFixed(2)} TSD and ${b.txc.toFixed(8)} TXC`;
     if (!confirm(`Remove "${c.label}" now, before its funds are confirmed home?\n\nIts pocket currently shows ${holds}.\nPocket: ${nfcPocketPath(c.index)}\n${c.address}\n\nAnything in it stays yours, but this screen will no longer show the card and you would need its pocket path to recover it.`)) return;
     const out = await act(c, (d) => forceRemove(d, c), "Couldn't remove the card");
-    if (out?.kind === "removed") toast.success(`"${c.label}" removed.`);
+    if (out?.kind === "removed") toast.success(removedText(c.label, out));
     else if (out?.kind === "remove-failed") toast.error(out.why);
     await refresh();
   }
