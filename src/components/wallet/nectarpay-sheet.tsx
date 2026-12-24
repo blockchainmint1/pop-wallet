@@ -24,7 +24,7 @@ import {
 import { isPaidStatus, nectarReceiptUrl, type NectarInvoice } from "@/lib/nectarpay";
 import { prepareSend, prepareSplitSend, broadcastSignedTx } from "@/lib/send.functions";
 import { giveSplitFor } from "@/lib/give/split-rule";
-import { CHOSEN_CHARITY_KEY, parseSignedCauses, type Charity } from "@/lib/give/charities";
+import { CHOSEN_CHARITY_KEY, parseSignedCauses, parseSignedProgramAddress, type Charity } from "@/lib/give/charities";
 import { getSignedCauses } from "@/lib/give/causes.functions";
 import { getGiveRecipient } from "@/lib/give/recipient.functions";
 import { ownerEnvelope } from "@/lib/wallet/nfc-cards";
@@ -306,9 +306,15 @@ export function NectarPaySheet({
         } catch { /* offline: fall back to this phone's copy */ }
       }
       // Cause wallets come fresh from NectarPay's signed list every payment; never saved.
+      // The program's 2% wallet is read from the same signed message, checked on this device.
       let causes: Charity[] | null = null;
+      let programAddress: string | null = null;
       if (!direct && recipientCode) {
-        try { causes = parseSignedCauses(await getSignedCauses()); } catch { causes = null; }
+        try {
+          const signed = await getSignedCauses();
+          causes = parseSignedCauses(signed);
+          programAddress = parseSignedProgramAddress(signed);
+        } catch { causes = null; programAddress = null; }
       }
       let res: { txid: string } | null = null;
       for (let attempt = 0; attempt < 2 && !res; attempt++) {
@@ -317,6 +323,7 @@ export function NectarPaySheet({
           egiving: (sel.invoice as Partial<NectarInvoice>).egiving ?? inv.egiving,
           recipientCode,
           causes,
+          programAddress,
           total: amount,
           merchant: sel.invoice.address,
         });

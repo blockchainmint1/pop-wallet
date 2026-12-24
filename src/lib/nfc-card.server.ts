@@ -7,7 +7,6 @@ import { Transaction } from "@scure/btc-signer";
 import { base64, hex } from "@scure/base";
 import { pubkeyToTxcAddress, verifyTxcMessage } from "@/lib/wallet/txc-message";
 import { splitGiving, validateSend, validateSplitSend, type SplitIntent } from "@/lib/wallet/transaction-policy";
-import { GIVE_PLATFORM_ADDRESS } from "@/lib/give/constants";
 import { afterResponse } from "@/lib/background.server";
 import { telegramConnectionKey } from "@/lib/telegram.server";
 
@@ -184,7 +183,12 @@ export async function executePayment(
   const { pocketSpends, isCoinConflict } = await import("./pocket-spends.server");
   try {
     const { buildUnsignedSend, buildUnsignedSplitSend, broadcastRaw } = await import("@/lib/send.server");
-    const plan = givingPlan(p.give_discount_pct, Number(p.tsd_amount), p.recipient, c.pocket_address, p.give_recipient_address);
+    let program: string | null = null;
+    if (p.give_discount_pct != null) {
+      const { fetchVerifiedGive } = await import("@/lib/give/causes.server");
+      program = (await fetchVerifiedGive()).programAddress;
+    }
+    const plan = givingPlan(p.give_discount_pct, Number(p.tsd_amount), p.recipient, c.pocket_address, p.give_recipient_address, program);
     // One payment at a time per pocket, built from what this server knows it
     // just spent and just received as change. The explorer takes a few seconds
     // to notice a new transaction; a second tap inside that window must not be
@@ -241,15 +245,16 @@ export async function executePayment(
 
 /**
  * eGiving split for a card tap. The cause wallet was taken from NectarPay's
- * signed list at tap time; with no such address the tap fails rather than guess.
+ * signed list at tap time and the 2% program wallet is re-read from it; with
+ * no such address the tap fails rather than guess.
  */
-export function givingPlan(pct: unknown, total: number, merchant: string, from: string, churchAddress?: string | null):
+export function givingPlan(pct: unknown, total: number, merchant: string, from: string, churchAddress?: string | null, programAddress?: string | null):
   { intent: SplitIntent; church: number } | null {
   if (pct == null) return null;
   const church = churchAddress?.trim();
   if (!church || !/^T[1-9A-HJ-NP-Za-km-z]{25,40}$/.test(church)) throw new Error("No approved Give cause wallet for this tap");
-  const fee = process.env.GIVE_FEE?.trim() || GIVE_PLATFORM_ADDRESS;
-  if (fee !== GIVE_PLATFORM_ADDRESS) throw new Error("eGiving addresses don't match the app");
+  const fee = programAddress?.trim();
+  if (!fee || !/^T[1-9A-HJ-NP-Za-km-z]{25,40}$/.test(fee)) throw new Error("No approved Give program wallet from NectarPay for this tap");
   const sp = splitGiving(total, Number(pct));
   if (sp.church <= 0 || sp.platform <= 0) return null;
   return {

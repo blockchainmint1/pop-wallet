@@ -62,15 +62,19 @@ describe("NFC card service", () => {
 
 describe("card tap eGiving split", async () => {
   const { givingPlan } = await import("./nfc-card.server");
-  const { GIVE_PLATFORM_ADDRESS } = await import("./give/constants");
+  const P = "TnrA8dWd4eYZekRVHXZjmwMznEDsVGdpsg";
   const C = "TrWxgEwo2HuhCSEJXfhD2fJnJbUzpTnU9t";
   const M = "TmerchantXXXXXXXXXXXXXXXXXXXXXXXXX", F = "TpocketXXXXXXXXXXXXXXXXXXXXXXXXXXX";
   it("no discount means a plain payment", () => expect(givingPlan(null, 100, M, F)).toBeNull());
   it("10% store discount sends 90 / 8 / 2 to store, church, eGiving", () => {
-    expect(givingPlan(10, 100, M, F, C)!.intent.recipients).toEqual([
-      { to: M, amount: 90 }, { to: C, amount: 8 }, { to: GIVE_PLATFORM_ADDRESS, amount: 2 },
+    expect(givingPlan(10, 100, M, F, C, P)?.intent.recipients).toEqual([
+      { to: M, amount: 90 }, { to: C, amount: 8 }, { to: P, amount: 2 },
     ]);
   });
   it("refuses a Give tap with no cause wallet from NectarPay", () =>
-    expect(() => givingPlan(10, 100, M, F, null)).toThrow());
+    expect(() => givingPlan(10, 100, M, F, null, P)).toThrow());
+  it("refuses a Give tap with no program wallet from NectarPay", () => {
+    expect(() => givingPlan(10, 100, M, F, C, null)).toThrow("program wallet");
+    expect(() => givingPlan(10, 100, M, F, C, "not-an-address")).toThrow("program wallet");
+  });
 });
