@@ -1,4 +1,5 @@
 import { hmeAffiliateLinks } from "./hme-affiliate";
+import { hmeSiteCode } from "./hme.server";
 
 export async function fetchHmeAffiliate(member: unknown) {
   if (typeof member !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(member))
@@ -9,7 +10,7 @@ export async function fetchHmeAffiliate(member: unknown) {
     const url = new URL("https://honest.money/api/public/minetxc/miner-profile");
     url.searchParams.set("miner_id", member);
     const res = await fetch(url, {
-      headers: { Authorization: `Bearer ${key}`, "X-HME-Site": "pop-wallet", Accept: "application/json" },
+      headers: { Authorization: `Bearer ${key}`, "X-HME-Site": hmeSiteCode(), Accept: "application/json" },
       redirect: "manual",
       signal: AbortSignal.timeout(10000),
     });

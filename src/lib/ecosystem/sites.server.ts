@@ -26,8 +26,9 @@ export async function loadEcosystemSites(): Promise<EcosystemSite[]> {
   // HME's per-site key authenticates this request and verifies the signed list.
   const secret = process.env["HME_ECOSYSTEM"];
   if (!secret) throw new Error("ecosystem secret missing");
+  const { hmeSiteCode } = await import("@/lib/hme.server");
   const res = await fetch(process.env["ECOSYSTEM_SITES_URL"] || DEFAULT_URL, {
-    headers: { accept: "application/json", Authorization: `Bearer ${secret}`, "X-HME-Site": "pop-wallet" },
+    headers: { accept: "application/json", Authorization: `Bearer ${secret}`, "X-HME-Site": hmeSiteCode() },
     signal: AbortSignal.timeout(5000),
   });
   if (!res.ok) throw new Error(`registry ${res.status}`);

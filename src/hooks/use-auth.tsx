@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 import type { Session, User } from "@supabase/supabase-js";
 import { supabase } from "@/integrations/supabase/client";
+import { noteSignedOut } from "@/lib/hme";
 
 type AuthContextValue = {
   session: Session | null;
@@ -36,14 +37,26 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setLoading(false);
     });
 
+    // Sign in with Honest Money, finished in a separate desktop window, says so here.
+    const onMessage = (e: MessageEvent) => {
+      if (e.origin !== window.location.origin || (e.data as { type?: unknown } | null)?.type !== "hme-sso-done") return;
+      void supabase.auth.getSession().then(({ data: { session: s } }) => {
+        if (mounted) setSession(s);
+      });
+    };
+    window.addEventListener("message", onMessage);
+
     return () => {
       mounted = false;
       subscription.unsubscribe();
+      window.removeEventListener("message", onMessage);
     };
   }, []);
 
   const signOut = async () => {
     await supabase.auth.signOut();
+    // The next sign-in must ask who it is, not sign the same member straight back in.
+    noteSignedOut();
   };
 
   return (

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { SEEDS_APP_KEY, seedsBuyUrl } from "./seeds-buy-link";
-import { HME_SERVICE } from "./hme.server";
+import { hmeSiteCode } from "./hme.server";
 import { deriveTxcAddress } from "./wallet";
 
 const address = deriveTxcAddress("abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about");
@@ -31,7 +31,7 @@ describe("Seeds buy link", () => {
   });
 
   it("names this app the way Seeds asks: the wallet's honest.money site code", () => {
-    expect(SEEDS_APP_KEY).toBe(HME_SERVICE);
+    expect(SEEDS_APP_KEY).toBe(hmeSiteCode());
     expect(SEEDS_APP_KEY).toMatch(/^[a-z0-9-]{2,20}$/);
   });
 });

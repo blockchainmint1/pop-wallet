@@ -165,7 +165,7 @@ The browser only gets publishable values, which come from `.env`. Private keys a
 | NectarPay | `NECTARPAY_KEY` (the per-partner key from NectarPay admin; `NECTARPAY_PARTNER_KEY` and `NFC_PAY_SECRET` are read only as legacy fallbacks), `NECTARPAY_REWARDS_SECRET` |
 | NFC cards | `CARD_KEY_ENC` |
 | TSD bridge | `TSD_PARTNER_SECRET` |
-| Honest Money ecosystem | `HME_ECOSYSTEM`, `ECOSYSTEM_SITES_URL` |
+| Honest Money ecosystem | `HME_ECOSYSTEM` (this site's key), `HME_SITE_CODE` (this site's stable site code; `pop-wallet` if unset), `ECOSYSTEM_SITES_URL` |
 | Maps, alerts, email | `GOOGLE_MAPS_SERVER_KEY`, `TELEGRAM_API_KEY`, `AWS_SES_*` |
 
 ---

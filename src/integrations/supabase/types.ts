@@ -882,6 +882,43 @@ export type Database = {
         }
         Relationships: []
       }
+      hme_link_confirmations: {
+        Row: {
+          attempts: number
+          code_hash: string
+          created_at: string
+          email: string
+          expires_at: string
+          id: string
+          member_id: string
+          used_at: string | null
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          attempts?: number
+          code_hash: string
+          created_at?: string
+          email: string
+          expires_at: string
+          id: string
+          member_id: string
+          used_at?: string | null
+          user_id: string
+        }
+        Update: {
+          attempts?: number
+          code_hash?: string
+          created_at?: string
+          email?: string
+          expires_at?: string
+          id?: string
+          member_id?: string
+          used_at?: string | null
+          user_id?: string
+        }
+        Relationships: []
+      }
       hme_member_identities: {
         Row: {
           created_at: string
@@ -2391,6 +2428,20 @@ export type Database = {
           _user_id: string
         }
         Returns: boolean
+      }
+      hme_link_attempt: {
+        Args: { p_id: string }
+        Returns: {
+          attempts: number
+          code_hash: string
+          created_at: string
+          email: string
+          expires_at: string
+          id: string
+          member_id: string
+          used_at: string | null
+          user_id: string
+        }[]
       }
       is_org_member: {
         Args: { _org_id: string; _user_id: string }
