@@ -152,6 +152,28 @@ describe.skipIf(!BASE).each(["transfer confirms normally", "transfer lookup lose
     await shot("1-card-open");
   }, 90_000);
 
+  it("Fund opens one panel under the buttons with a single send button, and closes again", async () => {
+    await page.getByRole("button", { name: "Fund", exact: true }).click();
+    await page.getByText("Fund this card").waitFor();
+    // The button that opened the panel now closes it, so only one button says "send".
+    expect(await page.getByRole("button", { name: "Fund", exact: true }).count()).toBe(0);
+    const send = page.getByRole("button", { name: "Send 100 TSD and 1 TXC to this card" });
+    await send.waitFor();
+    const close = page.getByRole("button", { name: "Close", exact: true });
+    expect((await close.boundingBox())!.y).toBeLessThan((await send.boundingBox())!.y);
+    // The address for other wallets stays folded away until asked for.
+    expect(await page.getByRole("button", { name: "Copy address" }).isVisible()).toBe(false);
+    await page.waitForTimeout(400); // let the button colours settle
+    await shot("1b-fund-open");
+    await page.getByText("Or send from another wallet").click();
+    await page.getByRole("button", { name: "Copy address" }).waitFor();
+    const before = calls.length;
+    await close.click();
+    await page.getByRole("button", { name: "Fund", exact: true }).waitFor();
+    expect(await page.getByText("Fund this card").count()).toBe(0);
+    expect(calls.slice(before).some((c) => /send|broadcast/i.test(c))).toBe(false);
+  }, 60_000);
+
   it("Lost/Remove: turns the card off, sends the funds, and keeps the card listed while it waits", async () => {
     await page.getByRole("button", { name: "Lost/Remove" }).click();
     await page.getByText("Being removed").waitFor({ timeout: 30_000 });

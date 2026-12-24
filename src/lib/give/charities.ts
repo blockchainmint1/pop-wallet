@@ -64,7 +64,29 @@ export function searchCharities(q: string, list: Charity[] = CHARITIES): Charity
   return list.filter((c) => `${c.name} ${c.city} ${c.code}`.toLowerCase().includes(t));
 }
 
+/**
+ * The cause a saved or typed code names. An exact match wins; then the cause's
+ * address (a choice saved before NectarPay gave the cause a short code keeps
+ * working); typed short codes may differ in letter case. Addresses are never
+ * matched loosely.
+ */
+export function matchCause(code: string, list: Charity[]): Charity | null {
+  const t = code.trim();
+  if (!t) return null;
+  return (
+    list.find((c) => c.code === t) ??
+    list.find((c) => c.address === t) ??
+    list.find((c) => c.code !== c.address && c.code.toUpperCase() === t.toUpperCase()) ??
+    null
+  );
+}
+
 export function findByCode(code: string, list: Charity[] = CHARITIES): Charity | null {
-  const t = code.trim().toUpperCase();
-  return list.find((c) => c.code.toUpperCase() === t) ?? null;
+  return matchCause(code, list);
+}
+
+/** Second line of a cause row: city, then its short code or a shortened address. */
+export function causeCaption(c: Charity): string {
+  const id = c.code !== c.address ? `code ${c.code}` : `${c.address.slice(0, 6)}…${c.address.slice(-4)}`;
+  return [c.city, id].filter(Boolean).join(" · ");
 }

@@ -2,6 +2,7 @@
 // split. Signed by the card owner key (same as card settings); no login.
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
+import { GIVE_CODE_MAX } from "./constants";
 
 const Addr = z.string().regex(/^T[1-9A-HJ-NP-Za-km-z]{25,40}$/);
 const Envelope = z.object({
@@ -17,7 +18,7 @@ export const setGiveRecipient = createServerFn({ method: "POST" })
   .handler(async ({ data }) => {
     const s = await import("@/lib/nfc-card.server");
     s.verifyOwner(data, "give-set");
-    const { code } = z.object({ code: z.string().max(20).nullable() }).parse(JSON.parse(data.body));
+    const { code } = z.object({ code: z.string().max(GIVE_CODE_MAX).nullable() }).parse(JSON.parse(data.body));
     const { resolveRecipient } = await import("./split-rule");
     const { fetchVerifiedCauses } = await import("./causes.server");
     const sb = await s.admin();

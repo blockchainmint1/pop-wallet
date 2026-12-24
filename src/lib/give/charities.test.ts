@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
-import { NECTARPAY_CAUSES_SIGNER, parseSignedCauses } from "./charities";
+import { NECTARPAY_CAUSES_SIGNER, causeCaption, matchCause, parseSignedCauses, type Charity } from "./charities";
+import { GIVE_CODE_MAX } from "./constants";
 
 // Real list signed by NectarPay on 2026-12-24 with its current signing address.
 const real = {
@@ -44,5 +45,35 @@ describe("NectarPay signed church list", () => {
   it("refuses the current list relabelled as coming from the retired address, and the reverse", () => {
     expect(parseSignedCauses({ ...real, signer: retired.signer })).toBeNull();
     expect(parseSignedCauses({ ...retired, signer: real.signer })).toBeNull();
+  });
+});
+
+describe("choosing a cause", () => {
+  const list = parseSignedCauses(real)!;
+  const cause = (over: Partial<Charity>): Charity => ({ code: "CCV", name: "N", city: "", blurb: "", address: "TrWxgEwo2HuhCSEJXfhD2fJnJbUzpTnU9t", featured: false, ...over });
+
+  it("every cause on the real list has a code short enough to save", () => {
+    expect(list.length).toBe(3);
+    for (const c of list) expect(c.code.length).toBeLessThanOrEqual(GIVE_CODE_MAX);
+  });
+  it("a cause listed without a short code is found by its address, exactly", () => {
+    expect(list[0].code).toBe(list[0].address);
+    expect(matchCause(list[1].address, list)?.name).toBe(list[1].name);
+    expect(matchCause(list[1].address.toUpperCase(), list)).toBeNull();
+    expect(matchCause(list[1].address.toLowerCase(), list)).toBeNull();
+  });
+  it("a typed short code may differ in letter case", () => {
+    const l = [cause({})];
+    expect(matchCause(" ccv ", l)?.code).toBe("CCV");
+    expect(matchCause("XYZ", l)).toBeNull();
+    expect(matchCause("", l)).toBeNull();
+  });
+  it("a choice saved by address still works after the cause gets a short code", () => {
+    const l = [cause({ code: "CANYON", address: list[0].address })];
+    expect(matchCause(list[0].address, l)?.code).toBe("CANYON");
+  });
+  it("captions show the short code, or a shortened address when there is none", () => {
+    expect(causeCaption(cause({ city: "Peoria" }))).toBe("Peoria · code CCV");
+    expect(causeCaption(list[0])).toBe("Ttc7sF…Q3gj");
   });
 });

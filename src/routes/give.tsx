@@ -7,7 +7,7 @@ import { BottomNav, BottomNavSpacer } from "@/components/bottom-nav";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { CHARITIES, CHOSEN_CHARITY_KEY, findByCode, parseSignedCauses, searchCharities, type Charity } from "@/lib/give/charities";
+import { CHARITIES, CHOSEN_CHARITY_KEY, causeCaption, findByCode, parseSignedCauses, searchCharities, type Charity } from "@/lib/give/charities";
 import { getSignedCauses } from "@/lib/give/causes.functions";
 import { getGiveRecipient, setGiveRecipient } from "@/lib/give/recipient.functions";
 import { ownerEnvelope } from "@/lib/wallet/nfc-cards";
@@ -159,7 +159,7 @@ function CharityRow({ c, chosen, onChoose }: { c: Charity; chosen: boolean; onCh
       </span>
       <span className="min-w-0 flex-1">
         <span className="block font-display text-base uppercase tracking-wide">{c.name}</span>
-        <span className="block text-xs text-muted-foreground">{c.city} · code {c.code}</span>
+        <span className="block text-xs text-muted-foreground">{causeCaption(c)}</span>
       </span>
       {chosen ? (
         <span className="flex items-center gap-1 text-xs text-primary"><Check className="h-4 w-4" />Chosen</span>

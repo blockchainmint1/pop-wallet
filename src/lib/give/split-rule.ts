@@ -1,10 +1,10 @@
-import type { Charity } from "./charities";
+import { matchCause, type Charity } from "./charities";
 import { givingMinimumUsd, splitGiving } from "@/lib/wallet/transaction-policy";
 
 /** The cause for a code, taken only from NectarPay's verified signed list (null if not on it). */
 export function resolveRecipient(code: string | null | undefined, causes: Charity[] | null | undefined): { code: string; name: string; address: string } | null {
   if (!code || !causes?.length) return null;
-  const c = causes.find((x) => x.code.toUpperCase() === code.trim().toUpperCase());
+  const c = matchCause(code, causes);
   return c ? { code: c.code, name: c.name, address: c.address } : null;
 }
 

@@ -21,6 +21,7 @@ import { normalizeUid, pocketAddress, pocketKeyHex, ownerEnvelope, signPocketSen
 import { nfcReadAvailable, readCardId } from "@/lib/wallet/nfc-reader";
 import { formatTxc } from "@/lib/send-sweep";
 import { received, removedText } from "@/lib/wallet/card-removal-text";
+import { fundLabel } from "@/lib/wallet/card-funding-text";
 import {
   beginRemoval, continueEmptying, devicePendingStore, forceRemove, keepCard, moveBack, reconcile,
   type Outcome, type PendingTransfer, type RemovalDeps,
@@ -472,37 +473,46 @@ export function NfcPage({ cardId }: { cardId?: string }) {
             />
             <p className="text-xs text-muted-foreground">Every spend sends you a Telegram alert.</p>
 
+            <div className="grid grid-cols-3 gap-2">
+              <Button size="sm" variant={fundIdx === c.index ? "outline" : "default"} className={fundIdx === c.index ? "hover:bg-background hover:text-foreground" : undefined} aria-expanded={fundIdx === c.index} onClick={() => setFundIdx(fundIdx === c.index ? null : c.index)}>
+                {fundIdx === c.index ? "Close" : "Fund"}
+              </Button>
+              <Button size="sm" variant="outline" disabled={working !== null} onClick={() => withdraw(c)}>Move back</Button>
+              <Button size="sm" variant="destructive" disabled={working !== null} onClick={() => removeCard(c)}>Lost/Remove</Button>
+            </div>
+
             {fundIdx === c.index && (
-              <div className="space-y-2 rounded-md bg-muted p-3 text-center">
-                <p className="font-mono text-xs uppercase text-muted-foreground">Load from my wallet</p>
-                <div className="grid grid-cols-2 gap-2 text-left">
+              <div className="space-y-3 rounded-md border border-primary/40 bg-muted p-3">
+                <div>
+                  <p className="font-display text-lg">Fund this card</p>
+                  <p className="text-xs text-muted-foreground">Enter the amounts, then send. They come from your wallet.</p>
+                </div>
+                <div className="grid grid-cols-2 gap-2">
                   <label className="text-xs">TSD<Input inputMode="decimal" value={fundTsd} onChange={(e) => setFundTsd(e.target.value)} /></label>
                   <label className="text-xs">TXC (fees)<Input inputMode="decimal" value={fundTxc} onChange={(e) => setFundTxc(e.target.value)} /></label>
                 </div>
-                <Button size="sm" className="w-full" disabled={funding} onClick={() => loadCard(c)}>
-                  {funding ? "Sending…" : "Send to this card"}
+                <Button className="w-full" disabled={funding || !fundLabel(fundTsd, fundTxc)} onClick={() => loadCard(c)}>
+                  {funding ? "Sending…" : fundLabel(fundTsd, fundTxc) ? `Send ${fundLabel(fundTsd, fundTxc)} to this card` : "Enter an amount"}
                 </Button>
-                <p className="pt-2 text-xs text-muted-foreground">Or send from another wallet:</p>
-                <div className="mx-auto w-fit rounded bg-foreground p-2">
-                  <QRCodeSVG value={c.address} size={140} />
-                </div>
-                <p className="break-all font-mono text-xs">{c.address}</p>
-                <p className="text-xs text-muted-foreground">Send TSD plus a little TXC (for fees). {nfcPocketPath(c.index)}</p>
-                <Button size="sm" variant="outline" onClick={() => navigator.clipboard.writeText(c.address).then(() => toast.success("Copied"))}>
-                  Copy address
-                </Button>
+                <details className="border-t border-border pt-2 text-center">
+                  <summary className="cursor-pointer text-xs text-muted-foreground">Or send from another wallet</summary>
+                  <div className="space-y-2 pt-3">
+                    <div className="mx-auto w-fit rounded bg-foreground p-2">
+                      <QRCodeSVG value={c.address} size={140} />
+                    </div>
+                    <p className="break-all font-mono text-xs">{c.address}</p>
+                    <p className="text-xs text-muted-foreground">Send TSD plus a little TXC (for fees). {nfcPocketPath(c.index)}</p>
+                    <Button size="sm" variant="outline" onClick={() => navigator.clipboard.writeText(c.address).then(() => toast.success("Copied"))}>
+                      Copy address
+                    </Button>
+                  </div>
+                </details>
               </div>
             )}
 
             {c.locked && <Button size="sm" variant="outline" onClick={() => update(c, { unlock: true }, "Card unlocked")}>Unlock card</Button>}
 
             {renderFlow(c)}
-
-            <div className="grid grid-cols-3 gap-2">
-              <Button size="sm" onClick={() => setFundIdx(fundIdx === c.index ? null : c.index)}>Fund</Button>
-              <Button size="sm" variant="outline" disabled={working !== null} onClick={() => withdraw(c)}>Move back</Button>
-              <Button size="sm" variant="destructive" disabled={working !== null} onClick={() => removeCard(c)}>Lost/Remove</Button>
-            </div>
 
             {c.payments.length > 0 && (
               <div className="space-y-1 border-t border-border pt-2">
