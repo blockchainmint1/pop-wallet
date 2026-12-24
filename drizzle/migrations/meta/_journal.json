@@ -141,6 +141,13 @@
       "when": 1793649094047,
       "tag": "0019_give_recipient_on_card_payment",
       "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1798132260520,
+      "tag": "0020_hme_link_confirmations",
+      "breakpoints": true
     }
   ]
 }

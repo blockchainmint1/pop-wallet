@@ -22,12 +22,14 @@ export function ssoProblem(reason: unknown): SsoProblem {
         message: "CryptoPOP and Honest Money aren't connected properly right now. This isn't something you did. Please try again later.",
         retry: false,
       };
-    case "existing_account":
-      return {
-        message:
-          "This email already has a CryptoPOP account from before Honest Money sign-in, and it hasn't been joined to your Honest Money membership yet. Please contact support so we can join them.",
-        retry: false,
-      };
+    case "code_expired":
+      return { message: "That code has expired or was already used. Sign in again and we'll email you a new one.", retry: true };
+    case "code_locked":
+      return { message: "Too many wrong codes. Sign in again and we'll email you a new one.", retry: true };
+    case "too_many_codes":
+      return { message: "We've already emailed several codes to this address in the last hour. Please wait a while, then sign in again.", retry: false };
+    case "code_not_sent":
+      return { message: "We couldn't send the confirmation email just now. Please try again later.", retry: false };
     case "identity_conflict":
       return {
         message: "This Honest Money membership doesn't match the CryptoPOP account on file. Please contact support.",

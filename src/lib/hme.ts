@@ -2,6 +2,7 @@
 
 const RETURN_KEY = "hme.sso.return";
 const PROMPT_KEY = "hme.sso.prompt";
+const CONFIRM_KEY = "hme.sso.confirm";
 const HUB_LOGIN = "https://honest.money/sso-login";
 
 /**
@@ -28,8 +29,8 @@ export function hmeLoginUrl(origin: string, opts: { prompt?: boolean } = {}) {
  * app and on phones a second window opens as a browser tab the member is left
  * in, so there the app itself goes to Honest Money and comes back.
  */
-export function signInOpensWindow(env: { finePointer: boolean; installed: boolean; native: boolean }): boolean {
-  return env.finePointer && !env.installed && !env.native;
+export function signInOpensWindow(env: { finePointer: boolean; installed: boolean }): boolean {
+  return env.finePointer && !env.installed;
 }
 
 function environment() {
@@ -41,11 +42,9 @@ function environment() {
     }
   };
   const nav = navigator as Navigator & { standalone?: boolean };
-  const cap = (window as { Capacitor?: { isNativePlatform?: () => boolean } }).Capacitor;
   return {
     finePointer: media("(pointer: fine)") && !media("(pointer: coarse)"),
     installed: media("(display-mode: standalone)") || media("(display-mode: fullscreen)") || nav.standalone === true,
-    native: !!cap?.isNativePlatform?.(),
   };
 }
 
@@ -84,6 +83,47 @@ export function takeReturnPath(store: Store | null = session()): string {
     return saved ?? "/";
   } catch {
     return "/";
+  }
+}
+
+/**
+ * A code has been emailed and this tab is waiting for it. Kept for this tab
+ * only, so the member can go and read the email, come back (even to a reloaded
+ * page) and still be asked for the code. Holds no secret: the code is in the email.
+ */
+export type PendingConfirmation = { id: string; sentTo: string; until: number };
+
+export function rememberConfirmation(c: { id: string; sentTo: string; minutes: number }, store: Store | null = session(), now = Date.now()): PendingConfirmation {
+  const pending = { id: c.id, sentTo: c.sentTo, until: now + c.minutes * 60_000 };
+  try {
+    store?.setItem(CONFIRM_KEY, JSON.stringify(pending));
+  } catch {
+    /* optional: without it a reload means signing in again */
+  }
+  return pending;
+}
+
+export function pendingConfirmation(store: Store | null = session(), now = Date.now()): PendingConfirmation | null {
+  try {
+    const raw = store?.getItem(CONFIRM_KEY);
+    if (!raw) return null;
+    const v = JSON.parse(raw) as Partial<PendingConfirmation> | null;
+    const ok =
+      !!v && typeof v.id === "string" && /^[0-9a-f-]{36}$/i.test(v.id) && typeof v.sentTo === "string" && v.sentTo.length <= 320 &&
+      typeof v.until === "number" && v.until > now && v.until <= now + 3600_000;
+    if (ok) return { id: v!.id!, sentTo: v!.sentTo!, until: v!.until! };
+    store?.removeItem(CONFIRM_KEY);
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+export function clearConfirmation(store: Store | null = session()): void {
+  try {
+    store?.removeItem(CONFIRM_KEY);
+  } catch {
+    /* optional */
   }
 }
 

@@ -1,5 +1,5 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { Loader2 } from "lucide-react";
 import { useAuth } from "@/hooks/use-auth";
 import { openHmeLogin, safeReturnPath } from "@/lib/hme";
@@ -28,8 +28,12 @@ function SignInHandOff() {
   const navigate = useNavigate();
   const { redirect } = Route.useSearch();
 
+  const handedOff = useRef(false);
+
   useEffect(() => {
-    if (loading) return;
+    // Once only: a second run while the browser is already leaving would ask Honest Money twice.
+    if (loading || handedOff.current) return;
+    handedOff.current = true;
     const to = redirect ?? "/";
     if (session) navigate({ href: to, replace: true });
     else openHmeLogin(to, { sameWindow: true });

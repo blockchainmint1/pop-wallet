@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { hmeLoginUrl, noteSignedIn, noteSignedOut, rememberReturnPath, safeReturnPath, signInOpensWindow, takeReturnPath } from "./hme";
+import {
+  clearConfirmation, hmeLoginUrl, noteSignedIn, noteSignedOut, pendingConfirmation, rememberConfirmation, rememberReturnPath, safeReturnPath,
+  signInOpensWindow, takeReturnPath,
+} from "./hme";
 
 function store() {
   const m = new Map<string, string>();
@@ -67,11 +70,48 @@ describe("the Honest Money sign-in address", () => {
 });
 
 describe("when a separate sign-in window is used", () => {
-  it("only in a desktop browser tab", () => expect(signInOpensWindow({ finePointer: true, installed: false, native: false })).toBe(true));
-  it("never on a phone, in the installed app, or in the native app", () => {
-    expect(signInOpensWindow({ finePointer: false, installed: false, native: false })).toBe(false);
-    expect(signInOpensWindow({ finePointer: true, installed: true, native: false })).toBe(false);
-    expect(signInOpensWindow({ finePointer: true, installed: false, native: true })).toBe(false);
+  it("only in a desktop browser tab", () => expect(signInOpensWindow({ finePointer: true, installed: false })).toBe(true));
+  it("never on a phone or in the installed app", () => {
+    expect(signInOpensWindow({ finePointer: false, installed: false })).toBe(false);
+    expect(signInOpensWindow({ finePointer: true, installed: true })).toBe(false);
+    expect(signInOpensWindow({ finePointer: false, installed: true })).toBe(false);
+  });
+});
+
+describe("a confirmation code that is awaited", () => {
+  const ID = "0b8f6c1e-2a4d-4e7b-9c3a-5d6e7f8a9b0c";
+  it("is remembered for this tab until its ten minutes are up", () => {
+    const s = store();
+    const saved = rememberConfirmation({ id: ID, sentTo: "j•••@example.org", minutes: 10 }, s, 1_000_000);
+    expect(saved).toEqual({ id: ID, sentTo: "j•••@example.org", until: 1_600_000 });
+    expect(pendingConfirmation(s, 1_000_001)).toEqual(saved);
+    expect(pendingConfirmation(s, 1_599_999)).toEqual(saved); // still there after a reload
+    expect(pendingConfirmation(s, 1_600_000)).toBeNull();
+    expect(s.raw.size).toBe(0); // and cleared once stale
+  });
+  it("holds only the reference and the masked address, never a code", () => {
+    const s = store();
+    rememberConfirmation({ id: ID, sentTo: "j•••@example.org", minutes: 10 }, s, 0);
+    expect(Object.keys(JSON.parse(s.getItem("hme.sso.confirm")!)).sort()).toEqual(["id", "sentTo", "until"]);
+  });
+  it("is forgotten when cleared", () => {
+    const s = store();
+    rememberConfirmation({ id: ID, sentTo: "x", minutes: 10 }, s, 0);
+    clearConfirmation(s);
+    expect(pendingConfirmation(s, 1)).toBeNull();
+  });
+  it("ignores anything planted in storage that is not a well-formed, unexpired entry", () => {
+    for (const bad of ["not json", "null", "[]", JSON.stringify({ id: "x", sentTo: "a", until: 9e15 }), JSON.stringify({ id: ID, sentTo: 5, until: 2000 }),
+      JSON.stringify({ id: ID, sentTo: "a", until: 1000 + 2 * 3600_000 }), JSON.stringify({ id: ID, sentTo: "a", until: "2000" })]) {
+      const s = store();
+      s.setItem("hme.sso.confirm", bad);
+      expect(pendingConfirmation(s, 1000)).toBeNull();
+    }
+  });
+  it("works without storage", () => {
+    expect(rememberConfirmation({ id: ID, sentTo: "x", minutes: 10 }, null, 0).until).toBe(600_000);
+    expect(pendingConfirmation(null)).toBeNull();
+    expect(() => clearConfirmation(null)).not.toThrow();
   });
 });
 
