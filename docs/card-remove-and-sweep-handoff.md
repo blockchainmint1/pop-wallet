@@ -1,10 +1,63 @@
-# CryptoPOP Wallet — card "Lost/Remove" and full pocket move-back (auditor handoff, revision 2)
+# CryptoPOP Wallet — card "Lost/Remove" and full pocket move-back (auditor handoff, revision 3)
 
 - **Date:** 2026-12-24
-- **Branch:** `feat/card-remove-and-sweep`, based on main `f7514d7`
-- **Code commit for this review:** `07e21ef` (revision 1 was `c97b62e`)
-- **Responds to:** "POP Wallet — Initial Audit", verdict HOLD, on `c97b62e`
-- **Status:** all five findings addressed. Type-checked, unit- and scenario-tested, production build passes, and the real page has been driven in a browser against a pretend chain. **Not merged, not deployed, not exercised against the live chain or a live server.**
+- **Branch:** `feat/card-remove-and-sweep`, now merged up to main `8f8baff`
+- **Code commit for this review:** `76c69c6` (revision 2 was `07e21ef`, revision 1 was `c97b62e`)
+- **Responds to:** "POP Wallet — Four-branch release review" (round 2), which asked for one correction and one message change on `07e21ef`
+- **Status:** both round 2 items addressed. Type-checked, tested, production build passes, real page driven in a browser. **Not merged to main, not deployed, not run against the live chain.**
+
+## Round 2: what was asked and what changed
+
+### 1. Lost/Remove pressed again could remove a card that Check now keeps
+
+**Reproduced** on `07e21ef` before changing anything: transfer recorded more than 20 minutes ago, pocket reads empty and settled, transfer lookup answers "missing". `reconcile` (Check now) returned `not-found` and kept the card; `beginRemoval` (Lost/Remove) returned `removed` and shut the card down.
+
+**Cause.** `beginRemoval` shut the card down whenever the pocket read empty and settled. It did not ask where a recorded transfer stood once the 20-minute wait was over.
+
+**Fix** (`src/lib/wallet/card-removal.ts`, `beginRemoval`). With a transfer on record and an empty, settled pocket, `beginRemoval` now returns `reconcile`'s answer, as `moveBack` already did. `reconcile` is the only place that decides a recorded transfer is accounted for. A card with nothing on record and an empty pocket is still removed at once. `forceRemove` ("Remove anyway") is unchanged and remains the only way to remove a card whose transfer is unaccounted for.
+
+**Tests** (`card-removal.test.ts`, "Lost/Remove pressed again while a transfer is on record"):
+
+- the reviewer's case: both actions return the same `not-found`, nothing is shut down, the record and the wish to remove are kept;
+- three rounds of Lost/Remove, Move back, Send again and Check now in turn: never removed, nothing broadcast a second time;
+- the lookup recovers: the card is removed normally, from either button;
+- the override still removes it, and only the override;
+- still confirming: pressing again waits;
+- nothing on record and already empty: removed at once.
+
+The reviewer's own `retry-audit.test.ts` was not among the files received, so the case was rebuilt from the report's description. Please run the original against this commit.
+
+**In the browser** (`e2e/card-page.browser.test.ts`). The suite now runs twice from a fresh browser. The second run confirms the transfer, makes the lookup answer "missing", ages the saved record past 20 minutes, reloads, and presses Lost/Remove: the card stays listed, no shut-down call is made, nothing is sent again. When the lookup recovers the card is removed. The page also re-checks on a 30-second timer, so in that last step either the button or the timer may do the removing; the button's own path is fixed without a timer in the unit tests above.
+
+### 2. TSD under a cent was not mentioned when no transfer was needed
+
+**Fix.** The `removed` outcome now always carries `tsdResidual`: from the pocket reading at removal, or from the recorded transfer when the override is used. The wording moved from the page into `src/lib/wallet/card-removal-text.ts` (`removedText`) so it can be tested, and every removal message on the page uses it: `"Coffee card" removed. 0.004 TSD was too small to send and was left in the card's pocket.`
+
+**Tests** ("TSD under a cent that cannot be sent is always reported at removal"): no transfer needed; transfer needed (1.001 TSD sends 1, reports 0.001); nothing left (no extra sentence); override.
+
+### 3. Merged up to main
+
+Main now contains the back-to-back tap fix and the Seeds top-up. This branch has main merged in. The one overlap, the option list of `buildUnsignedSend` in `send.server.ts`, keeps both options (`known`, `sweepTxc`) and the wider return type, the resolution the round 2 review also used.
+
+### Verification at `76c69c6`
+
+| Check | Result |
+| --- | --- |
+| `tsc --noEmit` | clean |
+| `vitest run` | 36 files, 336 tests pass; the browser file is skipped by default |
+| Browser suite (`CARD_PAGE_URL` set, local server, simulated chain) | 9 pass across the two runs, three times in a row |
+| `vite build` (node-server preset) | succeeds; no test code in the output |
+| ESLint on touched files | no findings other than the repository's existing formatting rule |
+| Trial merge with `fix/give-program-wallet` | no overlap |
+| Trial merge with `feat/card-funding-split` | the same option-list overlap in `send.server.ts`; keep all three options (`known`, `txcParts`, `sweepTxc`) |
+
+### Observed, not changed
+
+In the reviewer's case the panel reads "The network has no record of this transfer after 20 minutes, so the funds should still be in the pocket" and offers "Send again", while the pocket reads empty. "Send again" finds nothing to send and returns the same panel. The owner's ways forward are to wait for the lookup to recover or to use "Remove anyway". The wording could be made more exact for an empty pocket; it was left as reviewed.
+
+---
+
+The sections below are revision 2, unchanged except where round 2 superseded them.
 
 ## What the feature does
 
