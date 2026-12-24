@@ -14,6 +14,8 @@ const PrepareInput = z.object({
   amount: z.number().positive().finite(),
   txcAmount: z.number().positive().finite().max(10_000).optional(),
   exclude: z.array(z.string().regex(/^[0-9a-f]{64}:\d+$/)).max(200).optional(),
+  /** Empty the address: all TXC left after the fee goes to the recipient. */
+  sweepTxc: z.boolean().optional(),
 });
 
 const BroadcastInput = z.object({
@@ -31,6 +33,7 @@ export const prepareSend = createServerFn({ method: "POST" })
       feeSats: built.feeSats,
       inputCount: built.inputCount,
       totalSats: built.totalSats,
+      recipientSats: built.recipientSats,
       inputs: built.inputs,
       feeRate: built.feeRate,
     };

@@ -18,6 +18,7 @@ import { approvePayment, notApprovedMessage } from "@/lib/wallet/payment-approva
 import { nfcLinkCard, nfcListCards, nfcUpdateCard, nfcKillCard } from "@/lib/nfc-cards.functions";
 import { normalizeUid, pocketAddress, pocketKeyHex, ownerEnvelope, signPocketSend, nfcPocketPath } from "@/lib/wallet/nfc-cards";
 import { nfcReadAvailable, readCardId } from "@/lib/native/nfc";
+import { sweepIntent, TOO_LITTLE_TXC } from "@/lib/send-sweep";
 
 type ListRes = Awaited<ReturnType<typeof nfcListCards>>;
 type CardRow = ListRes["cards"][number];
@@ -182,34 +183,80 @@ export function NfcPage({ cardId }: { cardId?: string }) {
     }
   }
 
+  /**
+   * Empty a card's pocket into the main wallet: all its TSD and whatever TXC
+   * is left for fees, in one transaction signed on this device with the
+   * pocket's own key. Returns what moved, or null when the pocket is empty.
+   */
+  async function emptyPocket(c: CardRow): Promise<{ tsd: number; txc: number } | null> {
+    if (!mnemonic || !address) throw new Error("Unlock your wallet first");
+    // Read the balance fresh: the figures on screen can be minutes old.
+    const s = await fetchSummary({ data: { address: c.address } });
+    if (s.tsd == null || s.txc == null) throw new Error("Couldn't read this card's balance — try again in a moment");
+    const tsd = s.tsd, txc = s.txc;
+    if (!(tsd > 0) && !(txc > 0)) return null;
+    const asset = tsd > 0 ? ("tsd" as const) : ("txc" as const);
+    let built;
+    try {
+      built = await prep({ data: { asset, from: c.address, to: address, amount: asset === "tsd" ? tsd : txc, sweepTxc: true } });
+    } catch (e) {
+      // Only fee dust is left and it can't pay for its own trip: nothing to move.
+      if (asset === "txc" && e instanceof Error && e.message.includes(TOO_LITTLE_TXC)) return null;
+      throw e;
+    }
+    const intent = sweepIntent(asset, address, tsd, built.recipientSats);
+    const raw = signPocketSend(built.psbtBase64, mnemonic, c.index, intent);
+    const r = await bcast({ data: { rawHex: raw } });
+    if (!r.ok) throw new Error(r.error);
+    return { tsd: asset === "tsd" ? tsd : 0, txc: asset === "tsd" ? (intent.txcAmount ?? 0) : intent.amount };
+  }
+
+  const movedText = (m: { tsd: number; txc: number }) =>
+    [m.tsd > 0 ? `${m.tsd.toFixed(2)} TSD` : "", m.txc > 0 ? `${m.txc.toFixed(4)} TXC` : ""].filter(Boolean).join(" and ");
+
   async function withdraw(c: CardRow) {
     if (!mnemonic || !address) return;
-    const b = bals[c.index];
-    if (!b?.tsd) return toast("No TSD in this pocket");
     try {
-      const intent = { asset: "tsd" as const, to: address, amount: b.tsd };
-      const built = await prep({ data: { ...intent, from: c.address } });
-      const raw = signPocketSend(built.psbtBase64, mnemonic, c.index, intent);
-      const r = await bcast({ data: { rawHex: raw } });
-      if (!r.ok) throw new Error(r.error);
-      toast.success("TSD moved back to your wallet");
-      await refresh();
+      const moved = await emptyPocket(c);
+      if (!moved) return toast("Nothing in this pocket to move");
+      toast.success(`${movedText(moved)} moved back to your wallet. Fund the card again before its next tap.`);
+      setTimeout(() => void refresh(), 4000);
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Couldn't move funds");
     }
   }
 
-  async function kill(c: CardRow) {
-    if (!mnemonic) return;
-    if (!confirm(`Shut down "${c.label}" as lost? Taps stop immediately and it can never be turned back on.`)) return;
+  /**
+   * Lost/Remove. Order matters: the card is turned off first so taps stop at
+   * once, then its funds come home, and only then is it shut down for good —
+   * a card that has left the list can no longer be emptied from this screen.
+   */
+  async function removeCard(c: CardRow) {
+    if (!mnemonic || !address) return;
+    if (!confirm(`Remove "${c.label}"?\n\nUse this for a lost card or one you no longer want. Taps stop immediately, its TSD and TXC move back to your wallet, and it can never be turned back on. You can link the same card again later as a new card.`)) return;
+    try {
+      if (c.enabled) await updateFn({ data: ownerEnvelope(mnemonic, "update", { id: c.id, enabled: false }) });
+    } catch (e) {
+      return toast.error(e instanceof Error ? e.message : "Couldn't turn the card off");
+    }
+    let moved: { tsd: number; txc: number } | null = null;
+    try {
+      moved = await emptyPocket(c);
+    } catch (e) {
+      const why = e instanceof Error ? e.message : "unknown error";
+      if (!confirm(`The card is turned off, but its funds could not be moved back:\n\n${why}\n\nRemove it anyway? Whatever is in its pocket stays yours (${nfcPocketPath(c.index)}), but this screen will no longer show it.\n\nChoose Cancel to keep the card listed (turned off) and try again later.`)) {
+        toast("Card is turned off and still listed. Press Lost/Remove again when you're ready.");
+        await refresh();
+        return;
+      }
+    }
     try {
       await killFn({ data: ownerEnvelope(mnemonic, "kill", { id: c.id }) });
-      toast("Card shut down. Its funds are still yours — use Move back if any remain.");
-      await withdraw(c);
-      await refresh();
+      toast.success(moved ? `Card removed. ${movedText(moved)} moved back to your wallet.` : "Card removed.");
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Couldn't shut down card");
+      toast.error(e instanceof Error ? e.message : "Couldn't remove the card");
     }
+    await refresh();
   }
 
 
@@ -276,7 +323,7 @@ export function NfcPage({ cardId }: { cardId?: string }) {
             <div className="grid grid-cols-3 gap-2">
               <Button size="sm" onClick={() => setFundIdx(fundIdx === c.index ? null : c.index)}>Fund</Button>
               <Button size="sm" variant="outline" onClick={() => withdraw(c)}>Move back</Button>
-              <Button size="sm" variant="destructive" onClick={() => kill(c)}>Lost</Button>
+              <Button size="sm" variant="destructive" onClick={() => removeCard(c)}>Lost/Remove</Button>
             </div>
 
             {c.payments.length > 0 && (

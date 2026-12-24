@@ -1,6 +1,7 @@
 // Non-custodial send: server builds an UNSIGNED transaction for the user's
 // own address, the device signs it locally, the server relays the signed hex.
 // The private key never leaves the phone.
+import { sweepRecipientSats } from "./send-sweep";
 import * as bitcoin from "bitcoinjs-lib";
 import * as ecc from "@bitcoinerlab/secp256k1";
 import { TXC_NETWORK } from "./txc.server";
@@ -165,6 +166,9 @@ function simpleSendPayload(id: number, amountUnits: bigint): Buffer {
   return out;
 }
 
+/** The wallet's on-device checker refuses transactions with more inputs than this. */
+const SWEEP_MAX_INPUTS = 100;
+
 export type UnsignedSend = {
   psbtBase64: string;
   feeSats: number;
@@ -192,9 +196,16 @@ export async function buildUnsignedSend(opts: {
   txcAmount?: number;
   /** "txid:vout" coins this device just spent — skip them. */
   exclude?: string[];
-}): Promise<UnsignedSend> {
+  /** Empty the address: spend every coin and deliver all TXC left after the
+   *  fee to the recipient, with no change output. For a TSD send the TXC rides
+   *  along in the same transaction; for a TXC send `amount` is ignored. The
+   *  caller reads the exact figure from `recipientSats` and checks it on-device. */
+  sweepTxc?: boolean;
+}): Promise<UnsignedSend & { recipientSats: number }> {
   const network = TXC_NETWORK;
   if (opts.asset !== "tsd" && opts.asset !== "txc") throw new Error("POP rewards cannot be sent or spent");
+  if (opts.sweepTxc && opts.txcAmount !== undefined)
+    throw new Error("Emptying an address cannot also name a TXC amount");
   if (opts.txcAmount !== undefined && opts.asset !== "tsd")
     throw new Error("Extra TXC can only ride along with a TSD send");
   const feeRatePromise = getFeeRate();
@@ -231,7 +242,7 @@ export async function buildUnsignedSend(opts: {
         throw new Error("TXC amounts must use at most eight decimal places");
       recipientSats += extra;
     }
-  } else {
+  } else if (!opts.sweepTxc) {
     recipientSats = Math.round(opts.amount * 1e8);
     if (!Number.isFinite(recipientSats) || recipientSats < DUST_SATS) {
       throw new Error(`Minimum TXC send is ${(DUST_SATS / 1e8).toFixed(8)} TXC`);
@@ -255,11 +266,19 @@ export async function buildUnsignedSend(opts: {
     10 + 148 * n + 34 * 2 + (opReturnScript ? 10 + opReturnLen : 0);
 
   // Pick coins first (no network), then fetch every prev-tx hex in parallel.
-  for (const u of utxos) {
-    used.push(u);
-    inputSats += u.value;
-    const estFee = vsizeFor(used.length) * FEE_SATS_PER_VBYTE;
-    if (inputSats >= recipientSats + estFee + DUST_SATS) break;
+  if (opts.sweepTxc) {
+    // Every coin, up to the 100 inputs the wallet's own checker accepts.
+    for (const u of utxos.slice(0, SWEEP_MAX_INPUTS)) {
+      used.push(u);
+      inputSats += u.value;
+    }
+  } else {
+    for (const u of utxos) {
+      used.push(u);
+      inputSats += u.value;
+      const estFee = vsizeFor(used.length) * FEE_SATS_PER_VBYTE;
+      if (inputSats >= recipientSats + estFee + DUST_SATS) break;
+    }
   }
 
   const hexes = await Promise.all(used.map((u) => getTxHex(u.txid)));
@@ -271,6 +290,9 @@ export async function buildUnsignedSend(opts: {
 
 
   const fee = vsizeFor(used.length) * FEE_SATS_PER_VBYTE;
+  if (opts.sweepTxc) {
+    recipientSats = sweepRecipientSats(inputSats, fee);
+  }
   const change = inputSats - recipientSats - fee;
   if (change < 0) throw new Error("Not enough TXC to cover the amount plus network fee.");
 
@@ -280,9 +302,12 @@ export async function buildUnsignedSend(opts: {
 
   return {
     psbtBase64: psbt.toBase64(),
-    feeSats: fee,
+    // An emptied address has no change output, so anything shaved off the
+    // recipient's figure is paid as fee too.
+    feeSats: opts.sweepTxc ? inputSats - recipientSats : fee,
     inputCount: used.length,
-    totalSats: recipientSats + fee,
+    totalSats: opts.sweepTxc ? inputSats : recipientSats + fee,
+    recipientSats,
     inputs: used.map((u) => `${u.txid}:${u.vout}`),
     feeRate: FEE_SATS_PER_VBYTE,
   };
