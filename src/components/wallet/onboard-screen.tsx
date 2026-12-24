@@ -7,7 +7,6 @@ import {
   CloudDownload,
   Copy,
   Eye,
-  Fingerprint,
   KeyRound,
   Loader2,
   ScanLine,
@@ -25,8 +24,6 @@ import { HmRestorePanel } from "./hm-restore-panel";
 import { peekHmAction } from "@/lib/wallet/hm-backup";
 import { useWallet } from "@/lib/wallet/wallet-context";
 import { createMnemonic, isValidMnemonic, normalizeMnemonic, type VaultOrigin } from "@/lib/wallet/vault";
-import { enableBiometric, isBiometricAvailable } from "@/lib/native/biometric";
-import { isNative, nativePlatform } from "@/lib/native/platform";
 import { useServerFn } from "@tanstack/react-start";
 import { claimWelcomePop } from "@/lib/welcome.functions";
 import { hmeRef } from "@/lib/hme";
@@ -74,8 +71,6 @@ export function OnboardScreen() {
   const [importText, setImportText] = useState("");
   const [pass1, setPass1] = useState("");
   const [pass2, setPass2] = useState("");
-  const [useBio, setUseBio] = useState(false);
-  const [bioAvailable, setBioAvailable] = useState(false);
   const [busy, setBusy] = useState(false);
   const [copied, setCopied] = useState(false);
   const [confirmIdx] = useState(() => Math.floor(Math.random() * 12));
@@ -87,11 +82,6 @@ export function OnboardScreen() {
 
   function goPassword(next: VaultOrigin) {
     setOrigin(next);
-    // Native app only; the web app turns on Face ID / fingerprint in Settings.
-    void isBiometricAvailable().then((v) => {
-      setBioAvailable(v && isNative());
-      setUseBio(v && isNative());
-    });
     setStep("password");
   }
 
@@ -135,26 +125,18 @@ export function OnboardScreen() {
     setBusy(true);
     try {
       await create(mnemonic, pass1, origin);
-      if (useBio && bioAvailable) {
-        try {
-          await enableBiometric(pass1);
-        } catch {
-          toast.message("Biometric unlock wasn't enabled — you can turn it on in settings.");
-        }
-      }
 
       // Register the wallet with the hub (anonymous activation — no email or
       // market is collected during onboarding; both can be added later in
       // Settings). Best-effort: never block wallet creation.
       try {
         const address = deriveTxcAddress(mnemonic);
-        const plat = nativePlatform();
         await claimWelcome({
           data: {
             address,
             email: null,
             market: null,
-            client: `wallet-${plat}`,
+            client: "wallet-web",
             ref: hmeRef(),
           },
         });
@@ -405,17 +387,6 @@ export function OnboardScreen() {
                 className="h-12"
                 autoComplete="new-password"
               />
-              {bioAvailable && (
-                <label className="flex items-center gap-2.5 text-sm">
-                  <input
-                    type="checkbox"
-                    checked={useBio}
-                    onChange={(e) => setUseBio(e.target.checked)}
-                    className="h-4 w-4 accent-[#ff3dbe]"
-                  />
-                  <Fingerprint className="h-4 w-4" /> Unlock with Face ID / fingerprint
-                </label>
-              )}
               <Button
                 className="h-12 w-full rounded-full"
                 onClick={handleCreate}

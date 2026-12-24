@@ -5,8 +5,7 @@ import { Fingerprint, Loader2, Lock } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { useWallet } from "@/lib/wallet/wallet-context";
-import { getBiometricStatus, unlockWithBiometric } from "@/lib/native/biometric";
-import { hasPasskeyUnlock } from "@/lib/wallet/passkey-unlock";
+import { faceIdStatus, hasPasskeyUnlock } from "@/lib/wallet/passkey-unlock";
 import logo from "@/assets/cryptopop-logo.png";
 
 /** Password / biometric unlock for an existing on-device vault. */
@@ -15,14 +14,10 @@ export function UnlockScreen() {
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [bio, setBio] = useState<{ available: boolean; enabled: boolean; kind: "native" | "passkey" }>({
-    available: false,
-    enabled: false,
-    kind: "native",
-  });
+  const [bio, setBio] = useState({ available: false, enabled: false });
 
   useEffect(() => {
-    getBiometricStatus()
+    faceIdStatus()
       .then(setBio)
       .catch(() => undefined);
   }, []);
@@ -31,28 +26,17 @@ export function UnlockScreen() {
     setError(null);
     setBusy(true);
     try {
-      if (bio.kind === "passkey") {
-        await unlockPasskey();
-        return;
-      }
-      const pw = await unlockWithBiometric();
-      if (!pw) return;
-      const ok = await unlock(pw);
-      if (!ok) setError("Saved biometric password no longer works. Use your password.");
+      await unlockPasskey();
     } catch (e) {
       setError(e instanceof Error ? e.message : "Face ID / fingerprint unlock didn't work. Use your password.");
-      if (bio.kind === "passkey") setBio((b) => ({ ...b, enabled: hasPasskeyUnlock() }));
+      setBio((b) => ({ ...b, enabled: hasPasskeyUnlock() }));
     } finally {
       setBusy(false);
     }
-  }, [unlock, unlockPasskey, bio.kind]);
+  }, [unlockPasskey]);
 
-  // Auto-prompt once in the native app. Phone browsers only allow the face /
-  // fingerprint prompt straight after a tap, so the web app shows a button.
-  useEffect(() => {
-    if (bio.enabled && bio.kind === "native") void tryBiometric();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [bio.enabled]);
+  // Phone browsers only allow the face / fingerprint prompt straight after a
+  // tap, so it is offered as a button and never raised on its own.
 
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault();

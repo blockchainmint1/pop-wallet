@@ -18,7 +18,7 @@ import { txcPartsFor } from "@/lib/txc-parts";
 import { approvePayment, notApprovedMessage } from "@/lib/wallet/payment-approval";
 import { nfcLinkCard, nfcListCards, nfcUpdateCard, nfcKillCard } from "@/lib/nfc-cards.functions";
 import { normalizeUid, pocketAddress, pocketKeyHex, ownerEnvelope, signPocketSend, nfcPocketPath } from "@/lib/wallet/nfc-cards";
-import { nfcReadAvailable, readCardId } from "@/lib/native/nfc";
+import { nfcReadAvailable, readCardId } from "@/lib/wallet/nfc-reader";
 import { formatTxc } from "@/lib/send-sweep";
 import { received, removedText } from "@/lib/wallet/card-removal-text";
 import {

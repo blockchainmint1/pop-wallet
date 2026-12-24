@@ -160,32 +160,11 @@ export function WalletProvider({ children }: { children: ReactNode }) {
     for (const ev of events) window.addEventListener(ev, onActivity, { passive: true });
     document.addEventListener("visibilitychange", onVisibility);
 
-    let removeAppListener: (() => void) | null = null;
-    void (async () => {
-      try {
-        const { isNative } = await import("@/lib/native/platform");
-        if (!isNative()) return;
-        const { App } = await import("@capacitor/app");
-        const sub = await App.addListener("appStateChange", ({ isActive }) => {
-          if (isActive) {
-            cancelBackgroundLock();
-            onActivity();
-          } else {
-            armBackgroundLock();
-          }
-        });
-        removeAppListener = () => void sub.remove().catch(() => {});
-      } catch {
-        /* plugin not present on web */
-      }
-    })();
-
     return () => {
       for (const ev of events) window.removeEventListener(ev, onActivity);
       document.removeEventListener("visibilitychange", onVisibility);
       if (autoLockTimer.current) clearTimeout(autoLockTimer.current);
       cancelBackgroundLock();
-      removeAppListener?.();
     };
   }, [status, lock]);
 

@@ -250,49 +250,17 @@
   }
 }
 
-/* ---- Native shell (Capacitor) ------------------------------------------
-   `html.native` is set at runtime by src/lib/native/shell.ts.
-
-   The webview itself must NOT scroll — otherwise iOS rubber-band drags the
-   whole page and you see the "jumping" gap at the top/bottom. Instead we lock
-   html/body to the viewport and scroll one inner container (.native-scroll),
-   which also lets the fixed bottom bar stay pinned. Safe-area padding is
-   applied inside that container, never on body (body padding does not affect
-   position:fixed children, which caused the double/blank inset). */
-html.native,
-html.native body {
-  height: 100%;
-  max-height: 100%;
-  overflow: hidden;
-  overscroll-behavior: none;
-  background-color: var(--background);
-}
-
-html.native body {
-  -webkit-user-select: none;
-  user-select: none;
-  -webkit-touch-callout: none;
-}
-
-.native-scroll {
+/* ---- Installed app ------------------------------------------------------
+   Installed from the browser (Android fullscreen and iOS standalone Home
+   Screen), the app draws edge-to-edge under the status bar / camera cutout.
+   Keep content clear of the top status bar, side notches, and the bottom home
+   indicator / system buttons. */
+.app-shell {
   height: 100%;
 }
 
-html.native .native-scroll {
-  overflow-y: auto;
-  overflow-x: hidden;
-  -webkit-overflow-scrolling: touch;
-  overscroll-behavior-y: contain;
-  padding-top: env(safe-area-inset-top);
-  padding-left: env(safe-area-inset-left);
-  padding-right: env(safe-area-inset-right);
-}
-
-/* Installed app (Android fullscreen & iOS standalone Home Screen PWA) draws
-   edge-to-edge under the status bar / camera cutout. Keep content clear of the
-   top status bar, side notches, and bottom home indicator / system buttons. */
 @media (display-mode: fullscreen), (display-mode: standalone) {
-  .native-scroll {
+  .app-shell {
     padding-top: env(safe-area-inset-top);
     padding-left: env(safe-area-inset-left);
     padding-right: env(safe-area-inset-right);
@@ -301,15 +269,6 @@ html.native .native-scroll {
   .bottom-nav {
     padding-bottom: calc(env(safe-area-inset-bottom) + 1.5rem);
   }
-}
-
-
-
-html.native input,
-html.native textarea,
-html.native [contenteditable="true"] {
-  -webkit-user-select: text;
-  user-select: text;
 }
 
 /* ===== POP Arcade game animations (from Chad's build) ===== */

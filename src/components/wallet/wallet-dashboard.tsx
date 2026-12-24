@@ -41,11 +41,6 @@ import {
 } from "@/components/ui/sheet";
 import { useWallet } from "@/lib/wallet/wallet-context";
 import { unlockVault, isBackedUp, markBackedUp } from "@/lib/wallet/vault";
-import {
-  disableBiometric,
-  enableBiometric,
-  getBiometricStatus,
-} from "@/lib/native/biometric";
 import { getAddressChainSummary } from "@/lib/chain-public.functions";
 import {
   getAddressActivity,
@@ -53,12 +48,9 @@ import {
   type WalletReward,
   type WalletTx,
 } from "@/lib/wallet-activity.functions";
-import { checkForUpdate, applyUpdate, appVersionLabel } from "@/lib/native/updates";
 import { CloudBackupCard } from "./cloud-backup-card";
 import { useAuth } from "@/hooks/use-auth";
 import { deleteMyAccount } from "@/lib/account.functions";
-import { registerPushDevice, setPushEnabled } from "@/lib/push.functions";
-import { pushAvailable, pushPreference, registerPush, setPushPreference } from "@/lib/native/push";
 import { type AssetId } from "@/lib/wallet/assets";
 import { loadHiddenChains } from "@/lib/wallet/hidden-chains";
 import { loadMarketSlug, marketCode } from "@/lib/wallet/region";
@@ -185,24 +177,6 @@ export function WalletDashboard() {
   useEffect(() => {
     void refresh();
   }, [refresh]);
-
-  // Native push: register this device once the wallet address is known.
-  const savePushToken = useServerFn(registerPushDevice);
-  useEffect(() => {
-    if (!address || !pushAvailable() || !pushPreference()) return;
-    void registerPush({
-      onToken: async (token, platform) => {
-        try {
-          await savePushToken({ data: { token, platform, walletAddress: address, enabled: true } });
-        } catch (e) {
-          console.error("push token save failed", e);
-        }
-      },
-      onTap: (url) => {
-        if (url.startsWith("/") && !url.startsWith("//") && !url.includes("\\")) void navigate({ to: url });
-      },
-    });
-  }, [address, savePushToken, navigate]);
 
   const tsdVisible = !hidden.includes("tsd");
 

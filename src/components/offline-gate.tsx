@@ -2,10 +2,11 @@ import { useEffect, useState } from "react";
 import { WifiOff } from "lucide-react";
 
 /**
- * Offline gate for the native shell.
+ * Offline gate.
  *
- * The app loads the live site, so a dropped connection would otherwise show a
- * blank webview. This renders a branded retry screen instead.
+ * The installed app loads the live site, so a dropped connection would
+ * otherwise leave a blank or half-working page. This renders a branded retry
+ * screen instead.
  */
 export function OfflineGate() {
   const [offline, setOffline] = useState(false);

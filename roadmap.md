@@ -20,10 +20,10 @@
 - [ ] Audit: real HME sign-in/backup round trip (needs member approval on approved domains)
 - [x] Audit: POP/phPOP blocked in send, signing and relay; merchant-dollar rewards remain separate
 - [x] Audit: safe smaller privacy fixes, patched native dependencies, CI regression tests
-- [ ] Audit: rebuild APK/iOS with native hardening (binary release not made)
+- [x] Audit: native Android/iOS app dropped; the wallet is web-only, installed from the browser (native shell, push and Android file download removed)
 - [ ] Audit: automated merchant settlement reconciliation (NectarPay idempotency/status contract needed)
 - [ ] Audit: replace unauthenticated blast cron (old caller now rejected; authenticated scheduler needed)
-- [x] Audit: public endpoint rate limits (downloads 10/min, link relay 30/min, other public reads 120/min per IP)
+- [x] Audit: public endpoint rate limits (link relay 30/min, other public reads 120/min per IP)
 - [x] Rewards backend tables + POP manager screen (/admin/rewards)
 - [x] Earn store/community rewards after NectarPay TSD payments; wallet balances
 - [x] Pay with rewards in wallet (live once NectarPay endpoint exists)

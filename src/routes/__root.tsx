@@ -12,7 +12,6 @@ import { Toaster } from "sonner";
 import { AuthProvider } from "@/hooks/use-auth";
 import { WalletProvider } from "@/lib/wallet/wallet-context";
 import { PasswordApprovalDialog } from "@/components/wallet/password-approval-dialog";
-import { initNativeShell } from "@/lib/native/shell";
 import { OfflineGate } from "@/components/offline-gate";
 import { NearbyAlerts } from "@/components/nearby-alerts";
 import { InstallInstructionsAutoPopup } from "@/components/install-app-prompt";
@@ -132,7 +131,6 @@ function RootComponent() {
   useEcosystemSites();
 
   useEffect(() => {
-    void initNativeShell();
     void import("@/lib/pwa-register").then((m) => m.registerOfflineSupport());
   }, []);
 
@@ -140,7 +138,7 @@ function RootComponent() {
     <QueryClientProvider client={queryClient}>
       <AuthProvider>
         <WalletProvider>
-          <div className="native-scroll">
+          <div className="app-shell">
             <Outlet />
           </div>
           <OfflineGate />
