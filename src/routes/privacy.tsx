@@ -304,9 +304,13 @@ function PrivacyPage() {
                 alerts. You can turn this off at any time in wallet settings.
               </li>
               <li>
-                <strong className="text-white">Payments</strong> — ACH bank transfers
-                for buying TSD are processed by VectorPay LLC with Plaid. Your bank
-                credentials go directly to Plaid and are never seen by CryptoPOP.
+                <strong className="text-white">Buying TSD from a person</strong> — the
+                wallet can show people selling TSD on Seeds (seeds.honest.money), part of
+                the honest.money ecosystem. The list is read without sending anything
+                about you. When you tap a Seeds button, your wallet&apos;s public TSD
+                address is passed to Seeds so the coins can be delivered to you. The
+                trade, the payment and any sign-in happen on Seeds under its own terms;
+                CryptoPOP never sees how you pay the seller.
               </li>
             </ul>
             <p>We do not use third-party analytics SDKs or advertising identifiers.</p>
