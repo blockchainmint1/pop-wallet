@@ -1,13 +1,12 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { useEffect, useMemo, useState } from "react";
-import { ArrowLeft, Check, Heart, Search } from "lucide-react";
+import { useEffect, useState } from "react";
+import { ArrowLeft } from "lucide-react";
 import { toast } from "sonner";
 import { approvePayment, notApprovedMessage } from "@/lib/wallet/payment-approval";
 import { BottomNav, BottomNavSpacer } from "@/components/bottom-nav";
-import { Card } from "@/components/ui/card";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { CHARITIES, CHOSEN_CHARITY_KEY, causeCaption, findByCode, parseSignedCauses, searchCharities, type Charity } from "@/lib/give/charities";
+import { GiveView } from "@/components/give/give-view";
+import type { CauseListState } from "@/lib/give/selection";
+import { CHARITIES, CHOSEN_CHARITY_KEY, findByCode, parseSignedCauses, type Charity } from "@/lib/give/charities";
 import { getSignedCauses } from "@/lib/give/causes.functions";
 import { getGiveRecipient, setGiveRecipient } from "@/lib/give/recipient.functions";
 import { ownerEnvelope } from "@/lib/wallet/nfc-cards";
@@ -33,6 +32,7 @@ function GivePage() {
   const [code, setCode] = useState("");
 
   const [list, setList] = useState<Charity[]>(CHARITIES);
+  const [listState, setListState] = useState<CauseListState>("loading");
   const { mnemonic } = useWallet();
   const [saving, setSaving] = useState(false);
 
@@ -54,13 +54,11 @@ function GivePage() {
       .then((r) => {
         const verified = parseSignedCauses(r);
         if (verified && verified.length) setList(verified);
+        // A list that fails its signature check is not trusted to say a cause is gone.
+        setListState(verified ? "verified" : "unavailable");
       })
-      .catch(() => {});
+      .catch(() => setListState("unavailable"));
   }, []);
-
-  const results = useMemo(() => searchCharities(q, list), [q, list]);
-  const suggestions = list.filter((c) => c.featured);
-  const current = list.find((c) => c.code === chosen) ?? null;
 
   async function save(c: Charity | null) {
     if (!mnemonic) return toast.error("Unlock your wallet first to save your Give choice");
@@ -98,74 +96,22 @@ function GivePage() {
           <h1 className="font-display text-3xl uppercase tracking-wide">Give</h1>
         </div>
 
-        <Card className="border-white/12 bg-white/5 p-4">
-          <p className="font-mono text-[10px] uppercase tracking-widest text-muted-foreground">You're supporting</p>
-          {current ? (
-            <div className="mt-2 flex items-center gap-3">
-              <Heart className="h-5 w-5 text-primary" />
-              <span className="font-display text-lg uppercase tracking-wide">{current.name}</span>
-            </div>
-          ) : (
-            <p className="mt-2 text-sm text-muted-foreground">No cause picked yet. Choose one below.</p>
-          )}
-          <p className="mt-3 text-xs text-muted-foreground">
-            When you pay at a store in the giving program, 8% goes to your cause, 2% supports the program, and the store gets 90%. It's paid in full.
-            With no cause picked, your payments go fully to the store.
-          </p>
-          {current && (
-            <Button size="sm" variant="ghost" className="mt-2 px-0" disabled={saving} onClick={() => void save(null)}>
-              Stop giving
-            </Button>
-          )}
-        </Card>
-
-        <section className="space-y-2">
-          <p className="font-mono text-[10px] uppercase tracking-widest text-muted-foreground">Have a code?</p>
-          <div className="flex gap-2">
-            <Input value={code} onChange={(e) => setCode(e.target.value)} placeholder="e.g. CCV" className="uppercase" onKeyDown={(e) => e.key === "Enter" && applyCode()} />
-            <Button onClick={applyCode} disabled={!code.trim()}>Use code</Button>
-          </div>
-        </section>
-
-        <section className="space-y-2">
-          <p className="font-mono text-[10px] uppercase tracking-widest text-muted-foreground">Suggested</p>
-          {suggestions.map((c) => <CharityRow key={c.code} c={c} chosen={chosen === c.code} onChoose={choose} />)}
-        </section>
-
-        <section className="space-y-2">
-          <p className="font-mono text-[10px] uppercase tracking-widest text-muted-foreground">Search</p>
-          <div className="relative">
-            <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-            <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Church or charity name" className="pl-9" />
-          </div>
-          {results.length ? (
-            results.map((c) => <CharityRow key={c.code} c={c} chosen={chosen === c.code} onChoose={choose} />)
-          ) : (
-            <p className="text-sm text-muted-foreground">No matches yet. More causes are on the way.</p>
-          )}
-        </section>
+        <GiveView
+          list={list}
+          listState={listState}
+          saved={chosen}
+          saving={saving}
+          q={q}
+          code={code}
+          onQ={setQ}
+          onCode={setCode}
+          onUseCode={applyCode}
+          onChoose={choose}
+          onStop={() => void save(null)}
+        />
       </main>
       <BottomNavSpacer />
       <BottomNav />
     </div>
-  );
-}
-
-function CharityRow({ c, chosen, onChoose }: { c: Charity; chosen: boolean; onChoose: (c: Charity) => void }) {
-  return (
-    <Card className="flex items-center gap-3 border-white/12 bg-white/5 p-4">
-      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary/15 text-primary">
-        <Heart className="h-5 w-5" />
-      </span>
-      <span className="min-w-0 flex-1">
-        <span className="block font-display text-base uppercase tracking-wide">{c.name}</span>
-        <span className="block text-xs text-muted-foreground">{causeCaption(c)}</span>
-      </span>
-      {chosen ? (
-        <span className="flex items-center gap-1 text-xs text-primary"><Check className="h-4 w-4" />Chosen</span>
-      ) : (
-        <Button size="sm" variant="outline" onClick={() => onChoose(c)}>Choose</Button>
-      )}
-    </Card>
   );
 }
