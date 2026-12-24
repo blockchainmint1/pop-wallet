@@ -43,3 +43,20 @@
 | Card page browser suite | 11 pass, 3 conditional skips (9 before; the new case runs in both variants) |
 | `vite build` (node-server) | succeeds |
 | Not verified | saving a choice against the live NectarPay list; the Give page in a browser |
+
+## 3. Give sale start-to-finish test (added at the owner's request, `cab2cff`, tests only)
+
+`src/lib/give/give-payment-flow.test.ts` runs one sale through the real code with NectarPay's real signed list (`src/lib/test-support/signed-causes.ts`); only chain lookups are stood in for and nothing is broadcast:
+
+1. The member's choice (a cause known by its address) passes the save limit and resolves on the verified list.
+2. A $25.00 bill at a Give store (10%) is set up as 22.50 store / 2.00 cause / 0.50 program, totalling 25.00.
+3. `buildUnsignedSplitSend` → `validateSplitSend` → `signSplitPsbt`; the signed transaction is decoded and holds one TSD send-to-many instruction with those three amounts, outputs to the store, the cause and the program wallet in that order, and change back to the member.
+4. The phone's check refuses a build that moves the cause's share to another address.
+5. No cause picked, a store outside Give, or a bill under 50 cents: no split.
+
+Totals now: 44 files, 460 tests pass.
+
+Also checked once by hand on 2026-12-24 19:53 UTC: NectarPay's live list verifies against the pinned signer and gives the same three causes and program wallet as the fixture.
+
+**Not covered, and cannot be from this repository:** whether NectarPay marks the invoice paid in full when the store receives 90%. That is decided by NectarPay; the wallet only sends a `payment_submitted` hint with the transaction id. It needs one live sale.
+
