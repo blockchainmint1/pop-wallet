@@ -50,6 +50,7 @@ Payments from one pocket are also run one at a time, so two taps at the same ins
 | --- | --- |
 | `tsc --noEmit` | clean |
 | `vitest run` | 30 files, 244 tests pass (232 before, 12 new) |
+| `vite build` (node-server preset) | succeeds; the new module is in the server bundle |
 | ESLint on touched files | no findings other than the repository's existing formatting rule |
 | Trial merge with `feat/card-remove-and-sweep` | One textual overlap, in the option list of `buildUnsignedSend` (each branch adds an option). Resolved by keeping both; combined: type-check clean, 318 tests pass. Whichever branch merges second needs that one resolution. |
 
