@@ -4,6 +4,7 @@ import { GiveView } from "./give-view";
 import type { Charity } from "@/lib/give/charities";
 import { giveSplitFor, resolveRecipient } from "@/lib/give/split-rule";
 import type { CauseListState } from "@/lib/give/selection";
+import type { ServerCheck } from "@/lib/give/choice-client";
 
 /**
  * Audit finding GIVE-001: the Give page and the payment path must agree about
@@ -24,9 +25,9 @@ const beforeCodes: Charity[] = [
 /** Later: the same causes at the same addresses, and one of them now has a short code. */
 const afterCodes: Charity[] = beforeCodes.map((c) => (c.address === MONSON ? { ...c, code: "MON" } : c));
 
-function page(saved: string | null, list: Charity[], listState: CauseListState = "verified") {
+function page(saved: string | null, list: Charity[], listState: CauseListState = "verified", check: ServerCheck = "confirmed") {
   const html = renderToStaticMarkup(
-    <GiveView list={list} listState={listState} saved={saved} saving={false} q="" code=""
+    <GiveView list={list} listState={listState} saved={saved} check={check} onRecheck={() => {}} saving={false} q="" code=""
       onQ={() => {}} onCode={() => {}} onUseCode={() => {}} onChoose={() => {}} onStop={() => {}} />,
   );
   const section = (name: string) => html.slice(html.indexOf(`data-list="${name}"`)).split("</section>")[0];
@@ -145,5 +146,37 @@ describe("GIVE-001: the page never says giving is off while something is saved",
         expect(shownAsChosen, `saved=${saved} list=${list.length}`).toBe(paymentSplits(saved, list) !== null);
       }
     }
+  });
+});
+
+describe("GIVE-002: the page when the server could not confirm the choice", () => {
+  it("with a choice on this phone: shows it, says it could not be confirmed, offers Check again and Stop giving", () => {
+    const p = page(MONSON, afterCodes, "verified", "unconfirmed");
+    expect(p.supporting).toContain("Monson Church");
+    expect(p.html).toContain("couldn&#x27;t confirm this with our server");
+    expect(p.html).toContain("Check again");
+    expect(p.hasStop).toBe(true);
+  });
+
+  it("with nothing on this phone: does not say no cause is picked, says giving may be on, offers Check again and Stop giving", () => {
+    const p = page(null, afterCodes, "verified", "unconfirmed");
+    expect(p.saysNone).toBe(false);
+    expect(p.html).toContain("giving may be on");
+    expect(p.html).toContain("Check again");
+    expect(p.hasStop).toBe(true);
+    expect(p.chosenTotal).toBe(0);
+  });
+
+  it("while the server is being asked, an empty phone copy is shown as checking, not as no cause", () => {
+    const p = page(null, afterCodes, "verified", "checking");
+    expect(p.saysNone).toBe(false);
+    expect(p.html).toContain("Checking your Give choice");
+  });
+
+  it("only a confirmed empty answer says no cause is picked, with no warning and no Stop giving", () => {
+    const p = page(null, afterCodes, "verified", "confirmed");
+    expect(p.saysNone).toBe(true);
+    expect(p.html).not.toContain("Check again");
+    expect(p.hasStop).toBe(false);
   });
 });

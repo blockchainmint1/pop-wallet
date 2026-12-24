@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { causeCaption, searchCharities, type Charity } from "@/lib/give/charities";
 import { giveSelection, isChosenCause, type CauseListState } from "@/lib/give/selection";
+import type { ServerCheck } from "@/lib/give/choice-client";
 
 /**
  * The Give page's content: what the member supports now, and the lists to pick from.
@@ -14,6 +15,9 @@ export function GiveView(props: {
   listState: CauseListState;
   /** The saved choice exactly as stored: a short code, or a cause's address. */
   saved: string | null;
+  /** Whether the server has confirmed `saved`. Anything but "confirmed" means it is this phone's copy. */
+  check: ServerCheck;
+  onRecheck: () => void;
   saving: boolean;
   q: string;
   code: string;
@@ -23,7 +27,7 @@ export function GiveView(props: {
   onChoose: (c: Charity) => void;
   onStop: () => void;
 }) {
-  const { list, saved, saving, q, code } = props;
+  const { list, saved, saving, q, code, check } = props;
   const selection = giveSelection(saved, list, props.listState);
   const results = searchCharities(q, list);
   const suggestions = list.filter((c) => c.featured);
@@ -37,6 +41,14 @@ export function GiveView(props: {
             <Heart className="h-5 w-5 text-primary" />
             <span className="font-display text-lg uppercase tracking-wide">{selection.cause.name}</span>
           </div>
+        ) : selection.state === "none" && check === "unconfirmed" ? (
+          <p className="mt-2 text-sm text-muted-foreground">
+            We couldn't check whether you have a cause saved, so giving may be on.
+          </p>
+        ) : selection.state === "none" && check === "checking" ? (
+          <p className="mt-2 text-sm text-muted-foreground">Checking your Give choice…</p>
+        ) : selection.state === "none" && check === "locked" ? (
+          <p className="mt-2 text-sm text-muted-foreground">No cause picked on this phone. Unlock your wallet to check your saved choice.</p>
         ) : selection.state === "none" ? (
           <p className="mt-2 text-sm text-muted-foreground">No cause picked yet. Choose one below.</p>
         ) : selection.state === "checking" ? (
@@ -56,8 +68,16 @@ export function GiveView(props: {
           When you pay at a store in the giving program, 8% goes to your cause, 2% supports the program, and the store gets 90%. It's paid in full.
           With no cause picked, your payments go fully to the store.
         </p>
-        {/* Shown whenever anything is saved, so giving can always be turned off. */}
-        {selection.state !== "none" && (
+        {check === "unconfirmed" && (
+          <p role="status" className="mt-3 rounded-md border border-primary/40 p-2 text-xs">
+            {selection.state === "none"
+              ? "Our server didn't answer, so this page can't tell if giving is on or off."
+              : "We couldn't confirm this with our server just now. This is the last choice saved on this phone and may be out of date."}{" "}
+            <button type="button" className="font-medium text-primary underline" onClick={props.onRecheck}>Check again</button>
+          </p>
+        )}
+        {/* Shown whenever anything is saved, or might be, so giving can always be turned off. */}
+        {(selection.state !== "none" || check === "unconfirmed") && (
           <Button size="sm" variant="ghost" className="mt-2 px-0" disabled={saving} onClick={props.onStop}>
             Stop giving
           </Button>

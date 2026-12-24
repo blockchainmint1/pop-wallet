@@ -1,11 +1,12 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { ArrowLeft } from "lucide-react";
 import { toast } from "sonner";
 import { approvePayment, notApprovedMessage } from "@/lib/wallet/payment-approval";
 import { BottomNav, BottomNavSpacer } from "@/components/bottom-nav";
 import { GiveView } from "@/components/give/give-view";
 import type { CauseListState } from "@/lib/give/selection";
+import { changeChoice, loadChoice, type ChoiceStore, type ServerCheck } from "@/lib/give/choice-client";
 import { CHARITIES, CHOSEN_CHARITY_KEY, findByCode, parseSignedCauses, type Charity } from "@/lib/give/charities";
 import { getSignedCauses } from "@/lib/give/causes.functions";
 import { getGiveRecipient, setGiveRecipient } from "@/lib/give/recipient.functions";
@@ -26,6 +27,12 @@ export const Route = createFileRoute("/give")({
   component: GivePage,
 });
 
+/** This phone's own copy of the choice. */
+const choiceStore: ChoiceStore = {
+  get: () => localStorage.getItem(CHOSEN_CHARITY_KEY),
+  set: (code) => (code ? localStorage.setItem(CHOSEN_CHARITY_KEY, code) : localStorage.removeItem(CHOSEN_CHARITY_KEY)),
+};
+
 function GivePage() {
   const [chosen, setChosen] = useState<string | null>(null);
   const [q, setQ] = useState("");
@@ -36,20 +43,22 @@ function GivePage() {
   const { mnemonic } = useWallet();
   const [saving, setSaving] = useState(false);
 
-  // The saved choice (used by card taps too) wins over this phone's copy.
-  useEffect(() => {
-    if (!mnemonic) return;
-    getGiveRecipient({ data: ownerEnvelope(mnemonic, "give-get", {}) })
-      .then((r) => {
-        if (r.code) localStorage.setItem(CHOSEN_CHARITY_KEY, r.code);
-        else localStorage.removeItem(CHOSEN_CHARITY_KEY);
-        setChosen(r.code);
-      })
-      .catch(() => {});
+  const [check, setCheck] = useState<ServerCheck>("locked");
+
+  // The saved choice (used by card taps too) wins over this phone's copy, but
+  // only when the server actually answers. A failed check keeps the phone's copy.
+  const recheck = useCallback(() => {
+    if (!mnemonic) return setCheck("locked");
+    setCheck("checking");
+    void loadChoice(() => getGiveRecipient({ data: ownerEnvelope(mnemonic, "give-get", {}) }), choiceStore).then((r) => {
+      setChosen(r.saved);
+      setCheck(r.check);
+    });
   }, [mnemonic]);
+  useEffect(() => recheck(), [recheck]);
 
   useEffect(() => {
-    setChosen(localStorage.getItem(CHOSEN_CHARITY_KEY));
+    setChosen(choiceStore.get());
     getSignedCauses()
       .then((r) => {
         const verified = parseSignedCauses(r);
@@ -66,13 +75,11 @@ function GivePage() {
     if (!(await approvePayment(mnemonic, "Approve your Give choice"))) return toast.error(notApprovedMessage("change"));
     setSaving(true);
     try {
-      const r = await setGiveRecipient({ data: ownerEnvelope(mnemonic, "give-set", { code: c?.code ?? null }) });
-      if (r.code) localStorage.setItem(CHOSEN_CHARITY_KEY, r.code);
-      else localStorage.removeItem(CHOSEN_CHARITY_KEY);
-      setChosen(r.code);
-      toast.success(c ? `You're supporting ${c.name}` : "Give is off. Store payments go fully to the store.");
-    } catch (e) {
-      toast.error((e as Error).message || "Couldn't save");
+      const r = await changeChoice((code) => setGiveRecipient({ data: ownerEnvelope(mnemonic, "give-set", { code }) }), choiceStore, c);
+      if (!r.ok) return void toast.error(r.message); // nothing changed: the saved cause and Stop giving stay as they were
+      setChosen(r.saved);
+      setCheck("confirmed");
+      toast.success(r.message);
     } finally {
       setSaving(false);
     }
@@ -100,6 +107,8 @@ function GivePage() {
           list={list}
           listState={listState}
           saved={chosen}
+          check={check}
+          onRecheck={recheck}
           saving={saving}
           q={q}
           code={code}
