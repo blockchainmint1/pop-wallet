@@ -2,14 +2,13 @@ import { describe, expect, it } from "vitest";
 import * as bitcoin from "bitcoinjs-lib";
 import { deriveTxcAddress } from "../wallet";
 import { isRelayableOmniPayload, splitGiving, tsdSendToManyScript, validateSplitSend } from "./transaction-policy";
-import { GIVE_PLATFORM_ADDRESS } from "../give/constants";
 import { signSplitPsbt } from "./sign";
 
 const PHRASE = "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about";
 const from = deriveTxcAddress(PHRASE);
 const merchant = deriveTxcAddress("legal winner thank year wave sausage worth useful legal winner thank yellow");
 const church = "TrWxgEwo2HuhCSEJXfhD2fJnJbUzpTnU9t";
-const platform = "ToaRhmGqAW7PyvPJvbLJo69mnZwhaaA1vu";
+const platform = "TnrA8dWd4eYZekRVHXZjmwMznEDsVGdpsg";
 const network = { messagePrefix: "", bech32: "txc", bip32: { public: 0x0488b21e, private: 0x0488ade4 }, pubKeyHash: 0x42, scriptHash: 0x32, wif: 0xc1 };
 
 describe("eGiving split: store discount shared 80% church / 20% eGiving", () => {
@@ -116,6 +115,3 @@ describe("giving minimum per discount (500 cents / %)", () => {
   });
 });
 
-describe("eGiving program wallet", () => {
-  it("is ToaRhmGqAW7PyvPJvbLJo69mnZwhaaA1vu", () => expect(GIVE_PLATFORM_ADDRESS).toBe("ToaRhmGqAW7PyvPJvbLJo69mnZwhaaA1vu"));
-});

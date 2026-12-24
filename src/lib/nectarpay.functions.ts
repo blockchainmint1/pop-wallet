@@ -49,7 +49,8 @@ function egivingOf(raw: RawInvoice): NectarInvoice["egiving"] | null {
   const minRaw = e.merchantMinimumUsd ?? e.merchant_minimum_usd ?? raw.merchantMinimumUsd;
   const min = minRaw == null ? null : Number(minRaw);
   return e.accepted === true && Number.isFinite(pct)
-    ? { accepted: true, discountPct: pct, merchantMinimumUsd: min != null && Number.isFinite(min) ? min : null }
+    ? { accepted: true, discountPct: pct, merchantMinimumUsd: min != null && Number.isFinite(min) ? min : null,
+        programAddress: typeof e.program_address === "string" && /^T[1-9A-HJ-NP-Za-km-z]{25,40}$/.test(e.program_address) ? e.program_address : null }
     : { accepted: false, discountPct: null };
 }
 

@@ -24,6 +24,18 @@ export function parseSignedCauses(r: { signed_payload: string; signer: string; s
   }
 }
 
+/** The Give program's 2% wallet, read only from inside NectarPay's verified signed message (null if absent/untrusted). */
+export function parseSignedProgramAddress(r: { signed_payload: string; signer: string; signature: string }): string | null {
+  if (r.signer !== NECTARPAY_CAUSES_SIGNER) return null;
+  try {
+    if (!verifyTxcMessage(NECTARPAY_CAUSES_SIGNER, r.signed_payload, r.signature)) return null;
+    const v = (JSON.parse(r.signed_payload) as { program_address?: unknown }).program_address;
+    return typeof v === "string" && /^T[1-9A-HJ-NP-Za-km-z]{25,40}$/.test(v) ? v : null;
+  } catch {
+    return null;
+  }
+}
+
 /**
  * Charities a member can choose to support. NectarPay owns the real list
  * (its approved giving recipients); until it publishes a signed feed, only the

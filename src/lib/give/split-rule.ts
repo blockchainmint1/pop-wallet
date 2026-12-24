@@ -1,4 +1,3 @@
-import { GIVE_PLATFORM_ADDRESS } from "./constants";
 import type { Charity } from "./charities";
 import { givingMinimumUsd, splitGiving } from "@/lib/wallet/transaction-policy";
 
@@ -17,12 +16,19 @@ export function giveSplitFor(opts: {
   egiving: { accepted: boolean; discountPct: number | null; merchantMinimumUsd?: number | null; programAddress?: string | null } | null | undefined;
   recipientCode: string | null | undefined;
   causes: Charity[] | null | undefined;
+  /** Program 2% wallet from NectarPay's verified signed causes list. Required. */
+  programAddress: string | null | undefined;
   total: number;
   merchant: string;
 }) {
   const r = resolveRecipient(opts.recipientCode, opts.causes);
   const pct = opts.egiving?.accepted ? Number(opts.egiving.discountPct) : NaN;
   if (!r || !Number.isFinite(pct)) return null;
+  // The 2% wallet must come from NectarPay's signed list; if the invoice also
+  // names one, both must agree. Otherwise no split — the store is paid in full.
+  const program = opts.programAddress;
+  if (!program) return null;
+  if (opts.egiving?.programAddress && opts.egiving.programAddress !== program) return null;
   try {
     if (opts.total < givingMinimumUsd(pct) || opts.total < (opts.egiving?.merchantMinimumUsd ?? 0)) return null;
     const sp = splitGiving(opts.total, pct);
@@ -34,7 +40,7 @@ export function giveSplitFor(opts: {
       recipients: [
         { to: opts.merchant, amount: sp.merchant },
         { to: r.address, amount: sp.church },
-        { to: opts.egiving?.programAddress || GIVE_PLATFORM_ADDRESS, amount: sp.platform },
+        { to: program, amount: sp.platform },
       ],
     };
   } catch {
