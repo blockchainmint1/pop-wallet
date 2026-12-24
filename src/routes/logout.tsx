@@ -1,6 +1,7 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useEffect } from "react";
 import { supabase } from "@/integrations/supabase/client";
+import { noteSignedOut } from "@/lib/hme";
 
 export const Route = createFileRoute("/logout")({
   head: () => ({ meta: [
@@ -24,6 +25,7 @@ function LogoutPage() {
       } catch {
         // ignore
       }
+      noteSignedOut();
       if (cancelled) return;
       navigate({ to: "/", replace: true });
     })();

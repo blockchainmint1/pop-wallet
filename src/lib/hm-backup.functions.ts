@@ -20,11 +20,12 @@ function friendly(status: number): string {
 async function call(method: string, passToken: string, query = "", body?: unknown) {
   const key = process.env["HME_ECOSYSTEM"];
   if (!key) throw new Error("Honest Money backup isn't configured");
+  const { hmeSiteCode } = await import("./hme.server");
   const res = await fetch(HM_URL + query, {
     method,
     headers: {
       Authorization: `Bearer ${key}`,
-      "X-HME-Site": "pop-wallet",
+      "X-HME-Site": hmeSiteCode(),
       "X-HM-Backup-Pass": passToken,
       ...(body ? { "Content-Type": "application/json" } : {}),
     },
