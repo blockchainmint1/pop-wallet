@@ -1,8 +1,10 @@
 # CryptoPOP Wallet — Give program wallet from NectarPay's signed list (auditor handoff)
 
 - **Date:** 2026-12-24
-- **Branch:** `fix/give-program-wallet`, from main `f7514d7`
-- **Code commit:** `0737e98`
+- **Revision:** 2 (stacked on the signer pin and on current main)
+- **Branch:** `fix/give-program-wallet`, stacked on `fix/give-list-signer` (`fbea314`), which is from main `8f8baff`
+- **Code commit:** `a76a5db` (the change itself is `0737e98`; `a76a5db` brings in main and the signer pin and updates the tests)
+- **Review order:** after, or together with, `fix/give-list-signer`. This branch contains it.
 - **Status:** implemented, type-checked, tested, production build passes. **Not merged, not deployed, no live payment made.**
 
 ## Why
@@ -43,34 +45,38 @@ An invoice on its own can no longer supply or change the program wallet on any p
 | `src/lib/nfc-card.server.ts` | `executePayment` re-reads the signed program wallet for a Give tap; `givingPlan` takes it as an argument and refuses to build without a valid one. |
 | `src/components/wallet/nectarpay-sheet.tsx` | Checkout parses the program wallet from the signed message it already fetches and passes it to the split rule. |
 | `AGENTS.md` | One rule. |
-| Tests | New `give/program-wallet.test.ts` (14); `give/split-rule.test.ts` replaced with the give wallet's (adds small-amount and mismatch cases); `nfc-card.server.test.ts` and `wallet/giving-split.test.ts` updated. |
+| Tests | New `give/program-wallet.test.ts`; `give/split-rule.test.ts` replaced with the give wallet's (adds small-amount and mismatch cases); `nfc-card.server.test.ts` and `wallet/giving-split.test.ts` updated. |
 
-**Not changed:** the pinned signer address, the on-device transaction checks (`validateSplitSend`), the split percentages, the cause wallet rule, the database.
+**Not changed by this change itself:** the pinned signer address (see below), the on-device transaction checks (`validateSplitSend`), the split percentages, the cause wallet rule, the database.
 
-## Depends on the signer pin (separate decision)
+## Stacked on the signer pin
 
-NectarPay's list is currently signed by a new address, `Tetg3kWkTKonYZgfSvSmFhdLQstkYJVHF5`; the app still pins the previous one, `TmFtZmNYbLmK9uiS3zcXdWUrShB9WqxVdQ`. Until the pin is changed, the wallet refuses the list, so **no Give split happens on any path, with or without this change**. This branch does not change the pin; that is awaiting the owner's decision and its own review.
+NectarPay's list is now signed by a new address; the pin change is on `fix/give-list-signer` with its own handoff (`docs/give-list-signer-handoff.md`). Without that pin the wallet refuses the list and no Give split happens on any path, so this branch is stacked on it.
 
-Checked against the live list on 2026-12-24: the signature verifies for the new signer with the wallet's own verifier, and the signed message states `program_address` = `TnrA8dWd4eYZekRVHXZjmwMznEDsVGdpsg`. So once the new signer is pinned, this change makes every Give path pay the 2% to that address.
+The live list read on 2026-12-24 states `program_address` = `TnrA8dWd4eYZekRVHXZjmwMznEDsVGdpsg` inside the signed message. With both changes, every Give path pays the 2% to that address.
 
-## Verification at `0737e98`
+## Verification at `a76a5db`
 
 | Check | Result |
 | --- | --- |
 | `tsc --noEmit` | clean |
-| `vitest run` | 30 files, 252 tests pass |
-| `vite build` (node-server preset) | succeeds; the old built-in address does not appear in the output |
+| `vitest run` | 33 files, 276 tests pass |
+| `vite build` (node-server preset) | succeeds; the old built-in program address and the previous signer address do not appear in the output |
 | ESLint on touched files | no findings other than the repository's existing formatting rule |
-| Trial merge with `feat/card-funding-split` (includes the tap fix) | One overlap in `executePayment` in `nfc-card.server.ts`: keep the tap fix's version and use the six lines from this branch that read the program wallet and pass it to `givingPlan`. Combined: type-check clean, 292 tests pass. |
-| Trial merge with `feat/card-remove-and-sweep`, `feat/topup-seeds-p2p` | no overlap |
+| Merge with main's tap fix | Done on this branch. `executePayment` keeps the tap fix's version; the six lines that read the program wallet and pass it to `givingPlan` sit just before it. |
+| Trial merge with `feat/card-funding-split` | no overlap; combined: type-check clean, 304 tests pass |
+| Trial merge with `feat/card-remove-and-sweep` | only that branch's known overlap with the tap fix in `send.server.ts` (documented in its handoff) |
 
-New tests cover: the program wallet is read when the signature is good; refused on a bad signature, from another signer (without consulting the signature), when missing or malformed, when a genuine list is altered to add one, and when it is stated outside the signed message; the server fetch returns nothing when NectarPay is down, unreachable or untrusted; the 2% goes to the signed wallet; a matching invoice splits and a mismatching one does not; an invoice cannot supply the wallet alone; the invoice reader keeps a valid program wallet and drops a malformed one; a tap refuses to build without a valid program wallet.
+Tests cover, with the **real signature check on a genuine list NectarPay signed on 2026-12-24**: the program wallet is read; a list altered to name another program wallet is refused; the server fetch returns causes and program wallet together and ignores an unsigned copy beside the message.
+
+With a stand-in for the signature check: refused on a bad signature, from another signer (without consulting the signature), when missing or malformed, and when stated only outside the signed message.
+
+Also: the server fetch returns nothing when NectarPay is down, unreachable or untrusted; the 2% goes to the signed wallet; a matching invoice splits and a mismatching one does not; an invoice cannot supply the wallet alone; the invoice reader keeps a valid program wallet and drops a malformed one; a tap refuses to build without a valid program wallet.
 
 ## Not verified
 
 - No Give payment was made on the live network, by tap or checkout.
 - `executePayment` itself is not covered by an automated test on this branch (it needs the database); the pieces it calls are.
-- The signature-good cases use a stand-in for the signature check, because no list signed by the currently pinned address carries a program wallet. The refusal cases with a genuine list use the real check.
 
 ## Behaviour changes to be aware of
 
