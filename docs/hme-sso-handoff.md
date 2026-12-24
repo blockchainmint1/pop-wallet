@@ -41,7 +41,7 @@ Already correct and unchanged: the ticket check (signature with this site's key,
 | `src/components/wallet-signin.tsx`, `src/assets/login-cinematic-bg.jpg` | Deleted. The component was a second, unused email sign-in screen. |
 | `src/hooks/use-auth.tsx`, `src/routes/logout.tsx` | Sign-out records that the next sign-in must prompt. The page that opened a desktop sign-in window refreshes its session when told the window has finished. |
 | `README.md`, `AGENTS.md` | The setting and the rule. |
-| Tests | `hme.server.test.ts` (+8), `hme.test.ts` (15), `hme-sso.test.ts` (5), `e2e/hme-sso.browser.test.ts` (7, opt-in). |
+| Tests | `hme.server.test.ts` (+7), `hme.test.ts` (14), `hme-sso.test.ts` (5), `e2e/hme-sso.browser.test.ts` (7, opt-in). |
 
 ## Consequences to review
 
