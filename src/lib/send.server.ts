@@ -81,7 +81,14 @@ async function isUnspent(txid: string, vout: number): Promise<boolean> {
   }
 }
 
-async function getSpendableUtxos(addr: string, exclude: Set<string> = new Set()): Promise<Utxo[]> {
+/**
+ * Coins the server itself knows about before the explorer does: change from a
+ * transaction it broadcast moments ago. Server-internal only; never accepted
+ * from a client.
+ */
+type KnownCoin = { txid: string; vout: number; value: number; hex: string };
+
+async function getSpendableUtxos(addr: string, exclude: Set<string> = new Set(), known: KnownCoin[] = []): Promise<Utxo[]> {
   const res = await fetch(`${MEMPOOL_BASE}/address/${addr}/utxo`);
   if (!res.ok) throw new Error(`utxo fetch http ${res.status}`);
   const raw = (await res.json()) as Array<{
@@ -99,10 +106,20 @@ async function getSpendableUtxos(addr: string, exclude: Set<string> = new Set())
       ok: await isUnspent(u.txid, u.vout),
     })),
   );
-  return checked
+  const listed = checked
     .filter((u) => u.ok)
     .sort((a, b) => Number(b.confirmed) - Number(a.confirmed) || b.value - a.value)
     .map(({ txid, vout, value }) => ({ txid, vout, value }));
+  // Known coins go last: confirmed coins are always spent first.
+  const have = new Set(listed.map((u) => `${u.txid}:${u.vout}`));
+  for (const k of known) {
+    const id = `${k.txid}:${k.vout}`;
+    if (have.has(id) || exclude.has(id)) continue;
+    have.add(id);
+    txHexCache.set(k.txid, k.hex); // the explorer may not serve it yet
+    listed.push({ txid: k.txid, vout: k.vout, value: k.value });
+  }
+  return listed;
 }
 
 /** Previous-tx hex is immutable per txid — cache it for the process lifetime. */
@@ -192,6 +209,8 @@ export async function buildUnsignedSend(opts: {
   txcAmount?: number;
   /** "txid:vout" coins this device just spent — skip them. */
   exclude?: string[];
+  /** Server-internal: unconfirmed change this server just created for `from`. */
+  known?: KnownCoin[];
 }): Promise<UnsignedSend> {
   const network = TXC_NETWORK;
   if (opts.asset !== "tsd" && opts.asset !== "txc") throw new Error("POP rewards cannot be sent or spent");
@@ -204,7 +223,7 @@ export async function buildUnsignedSend(opts: {
   let recipientSats = DUST_SATS;
 
   // Prepare the token payload and fetch coins at the same time.
-  const utxosPromise = getSpendableUtxos(opts.from, new Set(opts.exclude ?? []));
+  const utxosPromise = getSpendableUtxos(opts.from, new Set(opts.exclude ?? []), opts.known);
 
   if (opts.asset === "tsd") {
     // Omni reads the recipient from a legacy output — a bech32 (txc1…) target
@@ -297,13 +316,15 @@ export async function buildUnsignedSplitSend(opts: {
   from: string;
   recipients: { to: string; amount: number }[];
   exclude?: string[];
+  /** Server-internal: unconfirmed change this server just created for `from`. */
+  known?: KnownCoin[];
 }): Promise<UnsignedSend> {
   const network = TXC_NETWORK;
   const n = opts.recipients.length;
   if (n < 1 || n > 10) throw new Error("A split payment needs 1–10 recipients");
   const id = tsdPropertyId();
   const feeRatePromise = getFeeRate();
-  const utxosPromise = getSpendableUtxos(opts.from, new Set(opts.exclude ?? []));
+  const utxosPromise = getSpendableUtxos(opts.from, new Set(opts.exclude ?? []), opts.known);
   const data = Buffer.alloc(13 + n * 9);
   data.write("omni", 0, "ascii");
   data.writeUInt16BE(7, 6);
