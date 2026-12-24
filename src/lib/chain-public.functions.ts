@@ -53,6 +53,8 @@ export type ChainSummary = {
   phpop: number | null;
   tsd: number | null;
   txc: number | null;
+  /** Unconfirmed transactions touching the address; null when unknown. */
+  txcPendingTxs: number | null;
 };
 
 async function omniBalance(address: string, prop: number | null): Promise<number | null> {
@@ -71,7 +73,7 @@ async function omniBalance(address: string, prop: number | null): Promise<number
 export const getAddressChainSummary = createServerFn({ method: "POST" })
   .inputValidator((input) => Input.parse(input))
   .handler(async ({ data }): Promise<ChainSummary> => {
-    const [pop, phpop, tsd, txc] = await Promise.all([
+    const [pop, phpop, tsd, native] = await Promise.all([
       omniBalance(data.address, getPropertyId()),
       omniBalance(data.address, getPhPopPropertyId()),
       omniBalance(data.address, getTsdPropertyId()),
@@ -82,7 +84,7 @@ export const getAddressChainSummary = createServerFn({ method: "POST" })
           if (!res.ok) return null;
           const json = (await res.json()) as {
             chain_stats?: { funded_txo_sum?: number; spent_txo_sum?: number };
-            mempool_stats?: { funded_txo_sum?: number; spent_txo_sum?: number };
+            mempool_stats?: { funded_txo_sum?: number; spent_txo_sum?: number; tx_count?: number };
           };
           const c = json.chain_stats ?? {};
           const m = json.mempool_stats ?? {};
@@ -91,12 +93,23 @@ export const getAddressChainSummary = createServerFn({ method: "POST" })
             (c.spent_txo_sum ?? 0) +
             (m.funded_txo_sum ?? 0) -
             (m.spent_txo_sum ?? 0);
-          return sats / 1e8;
+          const pending = Number(m.tx_count);
+          return { txc: sats / 1e8, pending: Number.isInteger(pending) && pending >= 0 ? pending : null };
         } catch (e) {
           console.error("[getAddressChainSummary] txc", e);
           return null;
         }
       })(),
     ]);
-    return { pop, phpop, tsd, txc };
+    return { pop, phpop, tsd, txc: native?.txc ?? null, txcPendingTxs: native?.pending ?? null };
+  });
+
+const TransferInput = z.object({ txid: z.string().regex(/^[0-9a-f]{64}$/), omni: z.boolean().optional() });
+
+/** Where a broadcast transfer stands. Public chain data only. */
+export const getTransferStatus = createServerFn({ method: "POST" })
+  .inputValidator((input) => TransferInput.parse(input))
+  .handler(async ({ data }) => {
+    const { lookupTransferStatus } = await import("./transfer-status.server");
+    return lookupTransferStatus(data.txid, data.omni === true);
   });

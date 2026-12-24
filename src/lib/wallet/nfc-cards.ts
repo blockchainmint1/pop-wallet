@@ -37,7 +37,7 @@ export function ownerEnvelope(mnemonic: string, action: "link" | "list" | "updat
 }
 
 /** Sign a pocket withdrawal on this device with the pocket's own key. */
-export function signPocketSend(psbtBase64: string, mnemonic: string, index: number, intent: { asset: "tsd" | "txc"; to: string; amount: number }) {
+export function signPocketSend(psbtBase64: string, mnemonic: string, index: number, intent: { asset: "tsd" | "txc"; to: string; amount: number; txcAmount?: number }) {
   const from = pocketAddress(mnemonic, index);
   validateSend(psbtBase64, { ...intent, from }, [from]);
   const tx = Transaction.fromPSBT(base64.decode(psbtBase64), { allowUnknownOutputs: true });
