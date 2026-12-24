@@ -1,7 +1,7 @@
 // Non-custodial send: server builds an UNSIGNED transaction for the user's
 // own address, the device signs it locally, the server relays the signed hex.
 // The private key never leaves the phone.
-import { sweepRecipientSats } from "./send-sweep";
+import { NO_TXC_FOR_FEE, sweepRecipientSats } from "./send-sweep";
 import * as bitcoin from "bitcoinjs-lib";
 import * as ecc from "@bitcoinerlab/secp256k1";
 import { TXC_NETWORK } from "./txc.server";
@@ -201,7 +201,7 @@ export async function buildUnsignedSend(opts: {
    *  along in the same transaction; for a TXC send `amount` is ignored. The
    *  caller reads the exact figure from `recipientSats` and checks it on-device. */
   sweepTxc?: boolean;
-}): Promise<UnsignedSend & { recipientSats: number }> {
+}): Promise<UnsignedSend & { recipientSats: number; remainingInputs: number }> {
   const network = TXC_NETWORK;
   if (opts.asset !== "tsd" && opts.asset !== "txc") throw new Error("POP rewards cannot be sent or spent");
   if (opts.sweepTxc && opts.txcAmount !== undefined)
@@ -251,9 +251,7 @@ export async function buildUnsignedSend(opts: {
 
   const utxos = await utxosPromise;
   if (utxos.length === 0) {
-    throw new Error(
-      "This address has no TXC to pay the network fee. Send a small amount of TXC to it first, then retry.",
-    );
+    throw new Error(`${NO_TXC_FOR_FEE} Send a small amount of TXC to it first, then retry.`);
   }
   const FEE_SATS_PER_VBYTE = await feeRatePromise;
 
@@ -291,7 +289,7 @@ export async function buildUnsignedSend(opts: {
 
   const fee = vsizeFor(used.length) * FEE_SATS_PER_VBYTE;
   if (opts.sweepTxc) {
-    recipientSats = sweepRecipientSats(inputSats, fee);
+    recipientSats = sweepRecipientSats(inputSats, fee, opts.asset);
   }
   const change = inputSats - recipientSats - fee;
   if (change < 0) throw new Error("Not enough TXC to cover the amount plus network fee.");
@@ -308,6 +306,9 @@ export async function buildUnsignedSend(opts: {
     inputCount: used.length,
     totalSats: opts.sweepTxc ? inputSats : recipientSats + fee,
     recipientSats,
+    // Spendable coins this transaction did not take. After emptying, anything
+    // above zero means another batch is needed (at most 100 coins fit in one).
+    remainingInputs: utxos.length - used.length,
     inputs: used.map((u) => `${u.txid}:${u.vout}`),
     feeRate: FEE_SATS_PER_VBYTE,
   };

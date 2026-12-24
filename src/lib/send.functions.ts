@@ -34,6 +34,7 @@ export const prepareSend = createServerFn({ method: "POST" })
       inputCount: built.inputCount,
       totalSats: built.totalSats,
       recipientSats: built.recipientSats,
+      remainingInputs: built.remainingInputs,
       inputs: built.inputs,
       feeRate: built.feeRate,
     };
