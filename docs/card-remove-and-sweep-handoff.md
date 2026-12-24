@@ -2,7 +2,7 @@
 
 - **Date:** 2026-12-24
 - **Branch:** `feat/card-remove-and-sweep`, based on main `f7514d7`
-- **Code commit:** see the commit that adds this file (hash is given in the developer's message alongside this document)
+- **Code commit:** `c97b62e`
 - **Status:** implemented, type-checked and unit-tested. Not merged, not deployed, not exercised in a browser against a live server.
 
 ## Why
