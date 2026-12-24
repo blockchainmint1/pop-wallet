@@ -2,10 +2,10 @@
 
 - Repository: `blockchainmint1/pop-wallet` (same repo as `cryptopop-app`)
 - Branch: `fix/loose-ends-dec24`
-- Code commit to review: `1b523e0`
+- Code commits to review: `1b523e0` (loose ends) and `9f1ef53` (POP rewards resend, section below)
 - Built on: `fix/give-choose-and-fund-ux` at `cf8d099` (not yet merged; its own handoff is
   `docs/give-choose-and-fund-ux-handoff.md`). Live `main` is `2af9d16`.
-- Diff for this handoff only: `git diff cf8d099..1b523e0` (14 files, +298 / −89)
+- Diff for this handoff only: `git diff cf8d099..9f1ef53`
 - Nothing here is merged or deployed. No production data was changed and no funds were moved.
 
 ## What changed and why
@@ -43,22 +43,65 @@
    later attempt can succeed.
 6. **Install card.** Pure display logic; no storage or permissions involved.
 
+## POP rewards: resending awards that never left the server (`9f1ef53`)
+
+Background: POP is Omni token #37 on TEXITcoin, granted by its issuer address
+`TbMELaDs18ANkWuF21iCWt7xYdmWx7GS9S`. The issuer key (`MINTER_WIF`) was missing on the self-hosted server
+after the move, so every grant since then failed before anything was built or broadcast. The owner has now
+set the secret.
+
+The defect: `awardPop` records the award row first (unique on `source, source_id`), then sends. When the send
+failed, the claim was put back in the queue, but the next pass hit the unique rule, got `duplicate`, and
+`processClaim` marked the sale `awarded`. The POP was never sent and nothing would ever send it.
+
+The change (`src/lib/email-wallet.server.ts`, `src/lib/pop-claim.server.ts`):
+
+1. `neverLeftServer(error)` is true only for recorded errors that prove nothing was broadcast: a missing
+   key or node login (`… not configured`), `issuer has no UTXOs`, `insufficient TXC funds`. Any error that
+   begins `broadcast failed` is excluded even if it also mentions a missing setting, because the network may
+   have accepted the transaction.
+2. On a duplicate, `awardPop` looks up the existing row. If it is `failed`, passes `neverLeftServer`, and is
+   under 31 days old, it is taken with `UPDATE … SET status='pending' WHERE id=? AND status='failed'` (one
+   caller wins) and sent. The **recorded** wallet and amount are used, never the repeat caller's.
+3. `retryFailedAwards(limit)` does the same for the backlog, oldest first, and stops at the first new failure.
+   It runs at the end of `retryDueClaims`, so it is driven by the existing hourly timer and by every new claim.
+
+Points for the auditor:
+
+- **Double payment.** The only path to a second send is a row in `failed` whose error text matches the
+  allow-list. A row left `pending` (process died mid-send) is never retried. Two concurrent runs are covered
+  by the conditional update, and there is a test for it.
+- **Who can trigger it.** `/api/public/pop-claims-retry` is public by design and already existed. It takes no
+  input; a caller can only make already-recorded, already-decided awards go out sooner, at most 10 per call,
+  behind the existing database mint lock.
+- **Daily cap.** The 1,000 POP per shopper per day cap was applied when each award was first decided. A
+  catch-up day can therefore deliver more than 1,000 POP to one wallet; it is POP that was already owed.
+- **No migration**, and no change to how amounts are decided (NectarPay still decides, per sale).
+- Not addressed: the wallet does not check that `MINTER_WIF` belongs to the token's issuer. A wrong key
+  with no coins fails harmlessly (`issuer has no UTXOs`); a wrong key **with** coins would broadcast grants
+  the Omni layer rejects while the wallet records them as sent. Worth a follow-up check.
+
 ## Checks run
 
 - `tsc --noEmit`: clean.
-- `vitest run`: 46 files passed, 2 skipped; **472 tests passed**, 25 skipped (browser cases, run separately).
-- Card page browser suite (`e2e/card-page.browser.test.ts`, real Chromium): **11 passed**, 3 conditional skips.
+- `vitest run`: 47 files passed, 2 skipped; **482 tests passed**, 25 skipped (browser cases, run separately).
+  New for POP: `src/lib/email-wallet.server.test.ts` (10 cases, against an in-memory stand-in for the award
+  table and a stubbed sender; no real chain or database).
+- Card page browser suite (`e2e/card-page.browser.test.ts`, real Chromium): **11 passed**, 3 conditional skips
+  (run at `1b523e0`; `9f1ef53` touches no browser code).
   New assertions: the Telegram block is above "Link a card" and offers to connect; the card's page shows the
   "not connected" notice and not the alerts promise.
 - Real-browser check (script, not in the repo): the Events page asked Google for the map script with the key
   set on the server; the install card showed in a browser tab and was hidden in `fullscreen` and `standalone`.
   The installed-app modes were simulated by overriding `matchMedia`, not by a real install.
-- Production build (`NITRO_PRESET=node-server vite build`): passed.
+- Production build (`NITRO_PRESET=node-server vite build`): passed at `9f1ef53`.
 - New tests: `src/lib/telegram.server.test.ts` (7), `src/lib/maps-key.test.ts` (2), 3 cases added to
   `src/lib/installed-app.test.ts`.
 
 ## Not verified
 
+- A real POP grant with the restored key, and the catch-up of real failed awards on the server.
+- That the hourly `pop-claims-retry` timer exists in the self-hosted database.
 - Telegram against the real bot (needs the token on the server and the webhook registered again).
 - The map with a real Google key on `app.cryptopop.org`.
 - The install card on a real installed phone.
