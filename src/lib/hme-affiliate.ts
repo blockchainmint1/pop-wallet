@@ -6,6 +6,6 @@ export function hmeAffiliateLinks(code: unknown) {
   return {
     code: clean,
     defaultLink,
-    walletLink: `${defaultLink}?to=${encodeURIComponent("https://wallet.cryptopop.org/")}`,
+    walletLink: `${defaultLink}?to=${encodeURIComponent("https://app.cryptopop.org/")}`,
   };
 }

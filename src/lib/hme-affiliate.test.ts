@@ -9,7 +9,7 @@ it("uses the member's HME code for the default and this wallet's affiliate links
   expect(hmeAffiliateLinks("Member-Test")).toEqual({
     code: "member-test",
     defaultLink: "https://honest.money/r/member-test",
-    walletLink: "https://honest.money/r/member-test?to=https%3A%2F%2Fwallet.cryptopop.org%2F",
+    walletLink: "https://honest.money/r/member-test?to=https%3A%2F%2Fapp.cryptopop.org%2F",
   });
 });
 it("rejects unsafe or missing affiliate codes", () => {

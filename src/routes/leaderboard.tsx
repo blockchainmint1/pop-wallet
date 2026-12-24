@@ -1,5 +1,5 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import { useQuery } from "@tanstack/react-query";
 import {
@@ -11,6 +11,8 @@ import {
   Copy,
   Heart,
   Loader2,
+  QrCode,
+  Share2,
   ShoppingBag,
   Trophy,
   Users,
@@ -30,6 +32,8 @@ import { paginatePopHistory } from "@/lib/pop-history-pagination";
 import { useAuth } from "@/hooks/use-auth";
 import { getMyHmeAffiliate } from "@/lib/hme.functions";
 import { openHmeLogin } from "@/lib/hme";
+import { shareLink } from "@/lib/share-link";
+import { QRCodeSVG } from "qrcode.react";
 
 export const Route = createFileRoute("/leaderboard")({
   head: () => ({
@@ -132,6 +136,12 @@ function PopPage() {
   const [points, setPoints] = useState<number | null>(null);
   const [loadingMine, setLoadingMine] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [showQr, setShowQr] = useState(false);
+  const qrBox = useRef<HTMLDivElement>(null);
+  // Bring the code clear of the bottom bar when it opens, so it can be scanned straight away.
+  useEffect(() => {
+    if (showQr) qrBox.current?.scrollIntoView({ block: "center", behavior: "smooth" });
+  }, [showQr]);
 
   useEffect(() => {
     let alive = true;
@@ -169,6 +179,16 @@ function PopPage() {
   const inviteLink = hasHme
     ? affiliate.data?.links?.walletLink ?? ""
     : address && origin ? `${origin}/?ref=${address}` : "";
+
+  const shareInvite = async () => {
+    const r = await shareLink(navigator, {
+      title: "CryptoPOP Wallet",
+      text: "Get the CryptoPOP wallet and earn POP when you shop:",
+      url: inviteLink,
+    });
+    if (r === "copied") toast.success("Invite link copied");
+    if (r === "failed") toast.error("Couldn't share. Long-press the link to copy it.");
+  };
 
   const copyInvite = async () => {
     if (!inviteLink) return;
@@ -471,6 +491,28 @@ function PopPage() {
                     <Copy className="h-3.5 w-3.5 shrink-0" />
                   )}
                 </Button>
+              ) : null}
+              {inviteLink && !authLoading ? (
+                <>
+                  <div className="mt-2 grid grid-cols-2 gap-2">
+                    <Button type="button" onClick={shareInvite}>
+                      <Share2 className="mr-2 h-4 w-4" /> Share
+                    </Button>
+                    <Button type="button" variant="outline" aria-expanded={showQr} onClick={() => setShowQr((v) => !v)}>
+                      <QrCode className="mr-2 h-4 w-4" /> {showQr ? "Hide QR code" : "Show QR code"}
+                    </Button>
+                  </div>
+                  {showQr ? (
+                    <div ref={qrBox} data-invite-qr className="mt-3 flex flex-col items-center gap-2">
+                      <div className="rounded-xl bg-white p-3">
+                        <QRCodeSVG value={inviteLink} size={208} level="M" marginSize={1} />
+                      </div>
+                      <p className="text-center text-xs text-muted-foreground">
+                        Have a friend point their phone camera at this code to open your invite link.
+                      </p>
+                    </div>
+                  ) : null}
+                </>
               ) : (
                 <p className="mt-3 text-xs text-muted-foreground">
                   {authLoading || (hasHme && affiliate.isPending)
