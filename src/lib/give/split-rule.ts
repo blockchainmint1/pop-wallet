@@ -51,6 +51,7 @@ export function giveSplitOutcome(opts: SplitOptions): { split: NonNullable<Retur
   if (opts.egiving?.programAddress && opts.egiving.programAddress !== program) return no({ why: "unavailable" });
   try {
     const minimumUsd = Math.max(givingMinimumUsd(pct), opts.egiving?.merchantMinimumUsd ?? 0);
+    if (!Number.isFinite(minimumUsd)) return no({ why: "unavailable" }); // a discount of zero has no minimum to quote
     if (opts.total < minimumUsd) return no({ why: "below-minimum", minimumUsd });
     const split = buildSplit(opts.total, pct, r, program, opts.merchant);
     return split ? { split, reason: null } : no({ why: "below-minimum", minimumUsd });

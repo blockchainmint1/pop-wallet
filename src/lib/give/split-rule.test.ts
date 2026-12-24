@@ -86,6 +86,15 @@ describe("giveSplitOutcome: the reason a Give store payment is not split", () =>
     expect(r.reason).toEqual({ why: "below-minimum", minimumUsd: 5 });
   });
 
+  it("a discount the wallet does not support never splits and never quotes a nonsense minimum", async () => {
+    for (const discountPct of [0, -5, 60, 0.0001]) {
+      const r = await run({ egiving: { accepted: true, discountPct } });
+      expect(r.split).toBeNull();
+      expect(r.note ?? "").not.toMatch(/Infinity|NaN/);
+    }
+    expect((await run({ egiving: { accepted: true, discountPct: 0 } })).reason).toEqual({ why: "unavailable" });
+  });
+
   it("names each other reason, and says nothing at a store that is not in Give", async () => {
     expect((await run({ egiving: { accepted: false, discountPct: null } })).reason).toEqual({ why: "not-give-store" });
     expect((await run({ egiving: { accepted: false, discountPct: null } })).note).toBeNull();
