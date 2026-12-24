@@ -4,7 +4,7 @@
 - Branch: `fix/loose-ends-dec24`
 - Code commits to review: `1b523e0` (loose ends) and `9f1ef53` (POP rewards resend, section below)
 - Built on: `fix/give-choose-and-fund-ux` at `cf8d099` (not yet merged; its own handoff is
-  `docs/give-choose-and-fund-ux-handoff.md`). Live `main` is `2af9d16`.
+  `docs/handoffs/give-choose-and-fund-ux.md`). Live `main` is `2af9d16`.
 - Diff for this handoff only: `git diff cf8d099..9f1ef53`
 - Nothing here is merged or deployed. No production data was changed and no funds were moved.
 
