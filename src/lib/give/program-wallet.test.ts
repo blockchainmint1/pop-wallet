@@ -32,13 +32,13 @@ const signed = (program: unknown, signer = NECTARPAY_CAUSES_SIGNER) => ({
   signature: "sig",
 });
 
-// Genuine list NectarPay signed on 2026-10-30, before it carried a program wallet.
-const genuineWithoutProgram = {
+// Genuine list NectarPay signed on 2026-12-24 with its current signing address.
+const genuine = {
   signed_payload:
-    '{"issued_at":"2026-10-30T09:18:21.997Z","causes":[{"code":null,"name":"CCV Vault","city":null,"blurb":null,"address":"TrWxgEwo2HuhCSEJXfhD2fJnJbUzpTnU9t","featured":false}]}',
-  signer: "TmFtZmNYbLmK9uiS3zcXdWUrShB9WqxVdQ",
+    '{"issued_at":"2026-12-24T16:27:46.338Z","program_address":"TnrA8dWd4eYZekRVHXZjmwMznEDsVGdpsg","causes":[{"code":null,"name":"Canyon Church of Christ","city":null,"blurb":null,"address":"Ttc7sFybgHmuzqg3hFQDZJE9HGawnwQ3gj","featured":false},{"code":null,"name":"Monson Church","city":null,"blurb":null,"address":"Tni4twubgTnpAWSTuKGgNqMj83dEF1yh6L","featured":false},{"code":null,"name":"SDOHS Track & Field Booster","city":null,"blurb":null,"address":"TpSaAdcdekunSpEFbXkx6NTr4RGvqioYxR","featured":false}]}',
+  signer: "Tetg3kWkTKonYZgfSvSmFhdLQstkYJVHF5",
   signature:
-    "ICGLt8GE9Ijr8PZSpyj673q2iGRHgiJE9Wddhvc3+GkAWAycbGyQIzeXcAsdwBj9dNs2ZVnbi2uYecF7oo7JNcQ=",
+    "IHvmNabqQJ3glh2a0DL0ETiAZUOC9MpfkbD5vwMXxyBzMw97NshejQkhAK3IsLhqeH0WiV6St88E3R0qSa61KLE=",
 };
 
 afterEach(() => {
@@ -79,26 +79,32 @@ describe("the program wallet inside NectarPay's signed list", () => {
     ])
       expect(parseSignedProgramAddress(signed(bad))).toBeNull();
   });
-  it("a genuine list with no program wallet gives causes but no program wallet (real signature check)", () => {
-    expect(parseSignedCauses(genuineWithoutProgram)?.[0]?.address).toBe(CAUSE);
-    expect(parseSignedProgramAddress(genuineWithoutProgram)).toBeNull();
+  it("a genuine list gives its program wallet (real signature check)", () => {
+    expect(genuine.signer).toBe(NECTARPAY_CAUSES_SIGNER);
+    expect(parseSignedProgramAddress(genuine)).toBe(PROGRAM);
+    expect(parseSignedCauses(genuine)).toHaveLength(3);
   });
-  it("a genuine list altered to add a program wallet is refused (real signature check)", () => {
-    const altered = {
-      ...genuineWithoutProgram,
-      signed_payload: genuineWithoutProgram.signed_payload.replace(
-        '{"issued_at"',
-        `{"program_address":"${OLD}","issued_at"`,
-      ),
-    };
+  it("a genuine list altered to name another program wallet is refused (real signature check)", () => {
+    const altered = { ...genuine, signed_payload: genuine.signed_payload.replace(PROGRAM, OLD) };
+    expect(altered.signed_payload).toContain(OLD);
     expect(parseSignedProgramAddress(altered)).toBeNull();
+    expect(parseSignedCauses(altered)).toBeNull();
   });
-  it("a program wallet stated outside the signed message is ignored", () => {
-    const outside = {
-      ...genuineWithoutProgram,
-      program_address: PROGRAM,
-    } as typeof genuineWithoutProgram;
-    expect(parseSignedProgramAddress(outside)).toBeNull();
+  it("a list with no program wallet gives causes but no program wallet", () => {
+    verify.real = false;
+    const without = {
+      signed_payload: JSON.stringify({
+        causes: [{ code: "CCV", name: "CCV Vault", address: CAUSE }],
+      }),
+      signer: NECTARPAY_CAUSES_SIGNER,
+      signature: "sig",
+    };
+    expect(parseSignedCauses(without)?.[0]?.address).toBe(CAUSE);
+    expect(parseSignedProgramAddress(without)).toBeNull();
+    // ...and one stated outside the signed message is ignored.
+    expect(
+      parseSignedProgramAddress({ ...without, program_address: PROGRAM } as typeof without),
+    ).toBeNull();
   });
 });
 
@@ -108,12 +114,11 @@ describe("fetching the signed list on the server", () => {
       "fetch",
       vi.fn(async () => new Response(JSON.stringify(body), { status })),
     );
-  it("returns causes and program wallet together from one verified message", async () => {
-    verify.real = false;
-    reply({ ...signed(PROGRAM), program_address: OLD }); // the unsigned top-level copy is not used
+  it("returns causes and program wallet together from one verified message (real signature check)", async () => {
+    reply({ ...genuine, program_address: OLD }); // the unsigned top-level copy is not used
     const give = await fetchVerifiedGive();
     expect(give.programAddress).toBe(PROGRAM);
-    expect(give.causes?.[0]?.address).toBe(CAUSE);
+    expect(give.causes).toHaveLength(3);
   });
   it("returns nothing when NectarPay is down, unreachable, or the list is not trusted", async () => {
     reply({ error: "Signing not configured" }, 503);

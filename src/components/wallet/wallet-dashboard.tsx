@@ -373,7 +373,7 @@ export function WalletDashboard() {
           </Button>
         </div>
 
-        {/* Top up (VectorPay handoff) */}
+        {/* Top up: Seeds person-to-person sellers, or stablecoins through the bridge */}
         <Button
           variant="secondary"
           className="h-12 w-full rounded-full"
@@ -593,7 +593,7 @@ export function WalletDashboard() {
         mnemonic={mnemonic}
       />
 
-      <TopUpSheet open={addValueOpen} onOpenChange={setAddValueOpen} address={address} side="buy" />
+      <TopUpSheet open={addValueOpen} onOpenChange={setAddValueOpen} address={address} />
     </div>
 
   );
