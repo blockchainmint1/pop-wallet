@@ -26,7 +26,10 @@ export const exchangeHmeTicket = createServerFn({ method: "POST" })
       const { exchangeTicket } = await import("./hme-exchange.server");
       const { getRequestHeader } = await import("@tanstack/react-start/server");
       const bearer = getRequestHeader("authorization");
-      return exchangeTicket({ ...(await deps()), bearer: bearer?.startsWith("Bearer ") ? bearer.slice(7) : null }, data.token);
+      const result = await exchangeTicket({ ...(await deps()), bearer: bearer?.startsWith("Bearer ") ? bearer.slice(7) : null }, data.token);
+      // No ticket, email or member number: only that Honest Money's hand-back reached this server and was accepted.
+      console.info("[hme sso] ticket accepted:", "confirm" in result ? "confirmation code needed" : "signed in");
+      return result;
     }),
   );
 

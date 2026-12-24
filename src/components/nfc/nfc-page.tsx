@@ -471,7 +471,14 @@ export function NfcPage({ cardId }: { cardId?: string }) {
               daily={c.dailyUsd}
               onSave={(pinAboveUsd, perTapUsd, dailyUsd) => update(c, { pinAboveUsd, perTapUsd, dailyUsd }, "Card settings saved")}
             />
-            <p className="text-xs text-muted-foreground">Every spend sends you a Telegram alert.</p>
+            {data?.telegramLinked ? (
+              <p className="text-xs text-muted-foreground">Every spend sends you a Telegram alert.</p>
+            ) : (
+              <p className="rounded-md border border-primary/40 p-2 text-xs">
+                Telegram isn't connected, so you get no alerts and a tap over these amounts is declined.{" "}
+                <Link to="/nfc" hash="telegram" className="font-medium text-primary underline">Connect Telegram</Link>
+              </p>
+            )}
 
             <div className="grid grid-cols-3 gap-2">
               <Button size="sm" variant={fundIdx === c.index ? "outline" : "default"} className={fundIdx === c.index ? "hover:bg-background hover:text-foreground" : undefined} aria-expanded={fundIdx === c.index} onClick={() => setFundIdx(fundIdx === c.index ? null : c.index)}>
@@ -575,6 +582,36 @@ export function NfcPage({ cardId }: { cardId?: string }) {
         </p>
       </div>
 
+      {data && (
+        <Card id="telegram" className={`scroll-mt-4 space-y-2 p-4 ${data.telegramLinked ? "" : "border-primary/50"}`}>
+          <h2 className="font-display text-2xl">Telegram alerts and approvals</h2>
+          <p className="text-xs text-muted-foreground">
+            One Telegram account for your whole wallet. Every card's taps and approval requests
+            (like "Jimmy wants to pay $48 at the football game") go to that chat.
+          </p>
+          {data.telegramLinked ? (
+            <div className="flex items-center justify-between text-xs">
+              <span>Telegram alerts on for all your cards</span>
+              <Button size="sm" variant="ghost" onClick={() => updateWallet({ clearTelegram: true }, "Telegram unlinked")}>Unlink</Button>
+            </div>
+          ) : data.telegramCode ? (
+            <div className="space-y-1 text-xs">
+              <p>Open Telegram and send this to the bot:</p>
+              {data.botName ? (
+                <a className="font-mono underline" href={`https://t.me/${data.botName}?start=${data.telegramCode}`} target="_blank" rel="noreferrer">
+                  Open @{data.botName} (code {data.telegramCode})
+                </a>
+              ) : (
+                <p className="text-destructive">Telegram can't be reached from the wallet right now, so linking won't finish. Try again later.</p>
+              )}
+              <Button size="sm" variant="ghost" onClick={refresh}>I've done it</Button>
+            </div>
+          ) : (
+            <Button size="sm" variant="outline" onClick={() => updateWallet({ newTelegramCode: true })}>Connect Telegram alerts</Button>
+          )}
+        </Card>
+      )}
+
       <Card className="space-y-3 p-4">
         <h2 className="font-display text-2xl">Link a card</h2>
         {nfcOk ? (
@@ -621,36 +658,6 @@ export function NfcPage({ cardId }: { cardId?: string }) {
           {busy ? "Linking…" : "Link card"}
         </Button>
       </Card>
-
-      {data && (
-        <Card className="space-y-2 p-4">
-          <h2 className="font-display text-2xl">Telegram alerts</h2>
-          <p className="text-xs text-muted-foreground">
-            One Telegram account for your whole wallet. Every card's taps and approval requests
-            (like "Jimmy wants to pay $48 at the football game") go to that chat.
-          </p>
-          {data.telegramLinked ? (
-            <div className="flex items-center justify-between text-xs">
-              <span>Telegram alerts on for all your cards</span>
-              <Button size="sm" variant="ghost" onClick={() => updateWallet({ clearTelegram: true }, "Telegram unlinked")}>Unlink</Button>
-            </div>
-          ) : data.telegramCode ? (
-            <div className="space-y-1 text-xs">
-              <p>Open Telegram and send this to the bot:</p>
-              {data.botName ? (
-                <a className="font-mono underline" href={`https://t.me/${data.botName}?start=${data.telegramCode}`} target="_blank" rel="noreferrer">
-                  Open @{data.botName} (code {data.telegramCode})
-                </a>
-              ) : (
-                <p className="font-mono">/start {data.telegramCode}</p>
-              )}
-              <Button size="sm" variant="ghost" onClick={refresh}>I've done it</Button>
-            </div>
-          ) : (
-            <Button size="sm" variant="outline" onClick={() => updateWallet({ newTelegramCode: true })}>Connect Telegram alerts</Button>
-          )}
-        </Card>
-      )}
 
       {data && data.cards.length === 0 && <p className="text-center text-sm text-muted-foreground">No cards yet.</p>}
 

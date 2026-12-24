@@ -147,8 +147,17 @@ describe.skipIf(!BASE).each(["transfer confirms normally", "transfer lookup lose
   it("shows the card with its balance and the Lost/Remove button", async () => {
     await page.getByText("Blue card").waitFor({ timeout: 60_000 });
     expect(await page.getByText("42.50").count()).toBeGreaterThan(0);
+    // Telegram setup comes before "Link a card", where it can be found, and offers to connect.
+    const tg = await page.getByRole("heading", { name: "Telegram alerts and approvals" }).boundingBox();
+    const link = await page.getByRole("heading", { name: "Link a card" }).boundingBox();
+    expect(tg!.y).toBeLessThan(link!.y);
+    await page.getByRole("button", { name: "Connect Telegram alerts" }).waitFor();
+    await shot("0-cards-list");
     await page.getByText("Blue card").click(); // the card's own page holds its controls
     await page.getByRole("button", { name: "Lost/Remove" }).waitFor();
+    // With no Telegram linked the card page says so, and does not promise alerts.
+    await page.getByText("Telegram isn't connected").waitFor();
+    expect(await page.getByText("Every spend sends you a Telegram alert.").count()).toBe(0);
     await shot("1-card-open");
   }, 90_000);
 

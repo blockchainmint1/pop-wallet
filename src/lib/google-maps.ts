@@ -17,12 +17,9 @@ export function loadGoogleMaps(): Promise<typeof google> {
   if (window.google?.maps) return Promise.resolve(window.google);
   if (mapsPromise) return mapsPromise;
 
-  const key = import.meta.env.VITE_LOVABLE_CONNECTOR_GOOGLE_MAPS_BROWSER_KEY;
   const channel = import.meta.env.VITE_LOVABLE_CONNECTOR_GOOGLE_MAPS_TRACKING_ID;
-  if (!key) return Promise.reject(new Error("Maps API key missing"));
-
   window.gm_authFailure = () => window.dispatchEvent(new Event(MAPS_AUTH_FAILED_EVENT));
-  mapsPromise = new Promise((resolve, reject) => {
+  const attempt = browserKey().then((key) => new Promise<typeof google>((resolve, reject) => {
     window.__cryptopopMapsInit = () => {
       if (window.google?.maps) resolve(window.google);
       else reject(new Error("Maps failed to init"));
@@ -33,6 +30,27 @@ export function loadGoogleMaps(): Promise<typeof google> {
     s.defer = true;
     s.onerror = () => reject(new Error("Failed to load Google Maps"));
     document.head.appendChild(s);
-  });
-  return mapsPromise;
+  }));
+  mapsPromise = attempt;
+  // A missing key or a failed download must not block a later try.
+  attempt.catch(() => { if (mapsPromise === attempt) mapsPromise = null; });
+  return attempt;
+}
+
+/**
+ * The key set on the server (GOOGLE_MAPS_BROWSER_KEY) when there is one, else
+ * the key built into the page. The built-in key was issued for the site's
+ * earlier address, and Google refuses a key on an address it isn't registered for.
+ */
+async function browserKey(): Promise<string> {
+  const built = import.meta.env.VITE_LOVABLE_CONNECTOR_GOOGLE_MAPS_BROWSER_KEY;
+  try {
+    const { getMapsBrowserKey } = await import("./maps-key.functions");
+    const { key } = await getMapsBrowserKey();
+    if (key) return key;
+  } catch {
+    /* fall back to the built-in key */
+  }
+  if (!built) throw new Error("Maps API key missing");
+  return built;
 }

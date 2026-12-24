@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Download, Share, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { runsInstalled } from "@/lib/installed-app";
 
 type BIPEvent = Event & { prompt: () => Promise<void>; userChoice: Promise<{ outcome: string }> };
 
@@ -18,9 +19,9 @@ if (typeof window !== "undefined") {
 }
 
 function isStandalone(): boolean {
-  return (
-    window.matchMedia("(display-mode: standalone)").matches ||
-    (navigator as Navigator & { standalone?: boolean }).standalone === true
+  return runsInstalled(
+    (q) => window.matchMedia(q).matches,
+    (navigator as Navigator & { standalone?: boolean }).standalone,
   );
 }
 
