@@ -17,7 +17,7 @@ import { signPsbt } from "@/lib/wallet/sign";
 import { approvePayment, notApprovedMessage } from "@/lib/wallet/payment-approval";
 import { nfcLinkCard, nfcListCards, nfcUpdateCard, nfcKillCard } from "@/lib/nfc-cards.functions";
 import { normalizeUid, pocketAddress, pocketKeyHex, ownerEnvelope, signPocketSend, nfcPocketPath } from "@/lib/wallet/nfc-cards";
-import { nfcReadAvailable, readCardId } from "@/lib/native/nfc";
+import { nfcReadAvailable, readCardId } from "@/lib/wallet/nfc-reader";
 
 type ListRes = Awaited<ReturnType<typeof nfcListCards>>;
 type CardRow = ListRes["cards"][number];

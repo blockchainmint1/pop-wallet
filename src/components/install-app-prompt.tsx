@@ -2,7 +2,6 @@ import { useEffect, useState } from "react";
 import { Download, Share, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import { isNative } from "@/lib/native/platform";
 
 type BIPEvent = Event & { prompt: () => Promise<void>; userChoice: Promise<{ outcome: string }> };
 
@@ -95,7 +94,7 @@ export function InstallInstructionsAutoPopup() {
   const [show, setShow] = useState(false);
 
   useEffect(() => {
-    if (isNative() || isStandalone() || platform() !== "android" || deferred) return;
+    if (isStandalone() || platform() !== "android" || deferred) return;
     const timer = window.setTimeout(() => {
       if (deferred || isStandalone()) return;
       try {
@@ -118,7 +117,7 @@ export function InstallHintLine() {
   const [os, setOs] = useState<"ios" | "android" | null>(null);
 
   useEffect(() => {
-    if (isNative() || isStandalone()) return;
+    if (isStandalone()) return;
     const p = platform();
     if (p === "ios") setOs("ios");
     else if (p === "android") setOs("android");
@@ -151,7 +150,6 @@ export function InstallAppPrompt({ dismissible = true }: { dismissible?: boolean
   const [showDialog, setShowDialog] = useState(false);
 
   useEffect(() => {
-    if (isNative()) return;
     if (isStandalone()) return;
     if (dismissible) {
       try {

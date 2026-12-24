@@ -1,5 +1,5 @@
 /**
- * Face ID / fingerprint unlock for the installed web app (no APK).
+ * Face ID / fingerprint unlock for the installed web app.
  *
  * Uses a WebAuthn passkey with the PRF extension. The phone's authenticator
  * produces a secret only after a successful face / fingerprint check; we turn
@@ -238,6 +238,12 @@ function isCancel(e: unknown): boolean {
 /** Best effort: tell the phone's password manager to hide a passkey we no longer use. */
 function forgetCredential(rpId: string, credId: string) {
   signalForgottenPasskey(rpId, credId);
+}
+
+/** What the Face ID / fingerprint row shows: whether this browser can do it, and whether it is on. */
+export async function faceIdStatus(): Promise<{ available: boolean; enabled: boolean }> {
+  const enabled = hasPasskeyUnlock();
+  return { available: enabled || (await passkeySupported()), enabled };
 }
 
 /** Can this browser offer passkey unlock? (Final PRF support is confirmed at setup.) */

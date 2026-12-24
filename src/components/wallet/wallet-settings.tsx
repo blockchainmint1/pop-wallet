@@ -3,7 +3,6 @@ import { Link } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
 import {
-  Bell,
   Eye,
   EyeOff,
   Fingerprint,
@@ -46,15 +45,11 @@ import {
   cancelPasskeyEnroll,
   PENDING_SETUP_MS,
   disablePasskeyUnlock,
+  faceIdStatus,
   finishPasskeyEnroll,
   startPasskeyEnroll,
 } from "@/lib/wallet/passkey-unlock";
 import { deriveTxcAddress } from "@/lib/wallet";
-import {
-  disableBiometric,
-  enableBiometric,
-  getBiometricStatus,
-} from "@/lib/native/biometric";
 // import { CloudBackupCard } from "./cloud-backup-card"; // hidden: Google Cloud backup option
 import { HmBackupCard } from "./hm-backup-card";
 import { EcosystemLinksCard } from "./ecosystem-links-card";
@@ -63,8 +58,6 @@ import { openHmeLogin } from "@/lib/hme";
 import { nearbyEnabled, setNearbyEnabled } from "@/lib/nearby-alerts";
 import { InstallAppPrompt } from "@/components/install-app-prompt";
 import { deleteMyAccount } from "@/lib/account.functions";
-import { registerPushDevice, setPushEnabled } from "@/lib/push.functions";
-import { pushAvailable, pushPreference, registerPush, setPushPreference } from "@/lib/native/push";
 import { regionAssets, type AssetId, type RegionId } from "@/lib/wallet/assets";
 import {
   hasStoredRegion,
@@ -112,25 +105,16 @@ export function WalletSettings({
   const [confirmNextPassword, setConfirmNextPassword] = useState("");
   const [hideIn, setHideIn] = useState(0);
   const [busy, setBusy] = useState(false);
-  const [bio, setBio] = useState<{ available: boolean; enabled: boolean; kind: "native" | "passkey" }>({
-    available: false,
-    enabled: false,
-    kind: "native",
-  });
-  // Web passkey setup: password checked → tap to create → (sometimes) one more tap.
+  const [bio, setBio] = useState({ available: false, enabled: false });
+  // Passkey setup: password checked → tap to create → (sometimes) one more tap.
   const [bioStep, setBioStep] = useState<"idle" | "ready" | "finish">("idle");
   const [bioPayload, setBioPayload] = useState<VaultPayload | null>(null);
   // Password held only between "password checked" and the setup tap; cleared after.
   const bioPassword = useRef<string | null>(null);
   const [bioBusy, setBioBusy] = useState(false);
-  const [notifs, setNotifs] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const { user, signOut } = useAuth();
   const removeAccount = useServerFn(deleteMyAccount);
-  const savePushToken = useServerFn(registerPushDevice);
-  const togglePushRow = useServerFn(setPushEnabled);
-
-  useEffect(() => setNotifs(pushAvailable() && pushPreference()), []);
   const [nearby, setNearby] = useState(false);
   useEffect(() => setNearby(nearbyEnabled()), []);
 
@@ -152,44 +136,6 @@ export function WalletSettings({
     );
   }
 
-
-  async function toggleNotifications(on: boolean) {
-    if (!pushAvailable()) {
-      setNotifs(false);
-      setPushPreference(false);
-      toast.info("Notifications aren't available in this version yet.");
-      return;
-    }
-    setNotifs(on);
-    setPushPreference(on);
-    if (on) {
-      const ok = await registerPush({
-        onToken: async (token, platform) => {
-          try {
-            await savePushToken({ data: { token, platform, enabled: true } });
-          } catch {
-            /* ignore */
-          }
-        },
-      });
-      if (!ok) {
-        setNotifs(false);
-        setPushPreference(false);
-        toast.error("Notifications are blocked in your phone settings.");
-      } else {
-        toast.success("Notifications on");
-      }
-    } else {
-      try {
-        const { PushNotifications } = await import("@capacitor/push-notifications");
-        await PushNotifications.removeAllDeliveredNotifications();
-      } catch {
-        /* ignore */
-      }
-      void togglePushRow;
-      toast.success("Notifications off");
-    }
-  }
 
   async function onDeleteAccount() {
     if (
@@ -215,10 +161,10 @@ export function WalletSettings({
   const [needsReenroll, setNeedsReenroll] = useState(false);
 
   useEffect(() => {
-    getBiometricStatus()
+    faceIdStatus()
       .then((s) => {
         setBio(s);
-        setNeedsReenroll(s.kind === "passkey" && !s.enabled && loadSession()?.approval === "passkey");
+        setNeedsReenroll(!s.enabled && loadSession()?.approval === "passkey");
       })
       .catch(() => undefined);
   }, []);
@@ -269,7 +215,7 @@ export function WalletSettings({
       setNextPassword("");
       setConfirmNextPassword("");
       setChangingPassword(false);
-      setBio(await getBiometricStatus());
+      setBio(await faceIdStatus());
       toast.success(faceIdNeedsSetup ? PASSWORD_CHANGED_FACE_ID_NOTE : "Wallet password changed");
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Could not change password");
@@ -349,35 +295,22 @@ export function WalletSettings({
     const payload = await unlockVault(password);
     if (!payload) return toast.error("Wrong password");
     if (bio.enabled) {
-      if (bio.kind === "passkey") {
-        // Clear the "approval required" flag in the password vault, then the copy.
-        try {
-          await setVaultApproval(password, null);
-        } catch (e) {
-          return toast.error((e as Error).message);
-        }
-        disablePasskeyUnlock();
-      } else await disableBiometric();
+      // Clear the "approval required" flag in the password vault, then the copy.
+      try {
+        await setVaultApproval(password, null);
+      } catch (e) {
+        return toast.error((e as Error).message);
+      }
+      disablePasskeyUnlock();
       setBio({ ...bio, enabled: false });
       setPassword("");
       toast.success("Face ID / fingerprint turned off");
       return;
     }
-    if (bio.kind === "passkey") {
-      bioPassword.current = password;
-      setBioPayload(payload);
-      setBioStep("ready");
-      setPassword("");
-      return;
-    }
-    try {
-      await enableBiometric(password);
-      setBio({ ...bio, enabled: true });
-      setPassword("");
-      toast.success("Biometric unlock enabled");
-    } catch (e) {
-      toast.error((e as Error).message);
-    }
+    bioPassword.current = password;
+    setBioPayload(payload);
+    setBioStep("ready");
+    setPassword("");
   }
 
   return (
@@ -655,19 +588,6 @@ export function WalletSettings({
           <p className="font-mono text-sm leading-relaxed">{phrase}</p>
         </div>
       )}
-
-      <div className="flex items-center justify-between rounded-xl border border-white/10 bg-black/20 px-3 py-2">
-        <div className="flex items-center gap-2">
-          <Bell className="h-4 w-4 text-muted-foreground" />
-          <div>
-            <p className="font-display text-sm font-semibold uppercase">Notifications</p>
-            <p className="font-mono text-[10px] uppercase tracking-widest text-muted-foreground">
-              Event reminders & POP awards
-            </p>
-          </div>
-        </div>
-        <Switch checked={notifs} onCheckedChange={toggleNotifications} aria-label="Notifications" />
-      </div>
 
       <div className="flex items-center justify-between rounded-xl border border-white/10 bg-black/20 px-3 py-2">
         <div className="flex items-center gap-2">

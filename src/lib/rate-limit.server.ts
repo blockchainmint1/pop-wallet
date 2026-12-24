@@ -4,7 +4,7 @@
  * Why in-memory: the app runs on edge workers with no shared state service
  * configured. A per-instance window is not a global guarantee against a
  * distributed attacker, but it stops the abusive bursts (scrapers, loops,
- * hammering the APK proxy or the link relay) that the audit flagged, at zero
+ * hammering the link relay) that the audit flagged, at zero
  * extra latency for normal users. Keys are client IP + route scope.
  */
 
@@ -63,10 +63,7 @@ export function rateLimitForPath(pathname: string, headers: Headers): Response |
   let rule: RateLimitRule | null = null;
   let scope = pathname;
 
-  if (pathname === "/api/public/apk") {
-    // Streams a multi-megabyte file from IPFS — keep this tight.
-    rule = { limit: 10, windowMs: 60_000 };
-  } else if (pathname.startsWith("/api/nectar/link")) {
+  if (pathname.startsWith("/api/nectar/link")) {
     // Proxies external fetches — stricter than ordinary reads.
     rule = { limit: 30, windowMs: 60_000 };
   } else if (pathname.startsWith("/api/public/")) {

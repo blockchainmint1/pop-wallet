@@ -25,16 +25,6 @@ describe("checkRateLimit", () => {
 });
 
 describe("rateLimitForPath", () => {
-  it("blocks the APK proxy beyond 10 downloads per minute", () => {
-    const headers = new Headers({ "cf-connecting-ip": "203.0.113.7" });
-    const path = "/api/public/apk";
-    let blocked = false;
-    for (let i = 0; i < 12; i++) {
-      if (rateLimitForPath(path, headers)) blocked = true;
-    }
-    expect(blocked).toBe(true);
-  });
-
   it("blocks the ecosystem link proxy beyond 30 requests per minute", () => {
     const headers = new Headers({ "cf-connecting-ip": "203.0.113.11" });
     const path = "/api/nectar/link";

@@ -32,7 +32,6 @@ import { Route as AuthenticatedAppRouteImport } from './routes/_authenticated.ap
 import { Route as AuthenticatedRecoverWalletRouteImport } from './routes/_authenticated.recover-wallet'
 import { Route as AuthenticatedScanRouteImport } from './routes/_authenticated.scan'
 import { Route as AdminDirectoryRouteImport } from './routes/admin.directory'
-import { Route as AdminPushRouteImport } from './routes/admin.push'
 import { Route as AdminRewardsRouteImport } from './routes/admin.rewards'
 import { Route as AuthCallbackRouteImport } from './routes/auth.callback'
 import { Route as ClaimTokenRouteImport } from './routes/claim.$token'
@@ -42,9 +41,7 @@ import { Route as NfcCardIdRouteImport } from './routes/nfc_.$cardId'
 import { Route as TxTxidRouteImport } from './routes/tx.$txid'
 import { Route as AuthenticatedScanSuccessRouteImport } from './routes/_authenticated.scan.success'
 import { Route as ApiNectarLinkRouteImport } from './routes/api/nectar.link'
-import { Route as ApiPublicApkRouteImport } from './routes/api/public/apk'
 import { Route as ApiPublicBuildIdRouteImport } from './routes/api/public/build-id'
-import { Route as ApiPublicLatestReleaseRouteImport } from './routes/api/public/latest-release'
 import { Route as ApiPublicNectarpaySyncRouteImport } from './routes/api/public/nectarpay-sync'
 import { Route as ApiPublicPopClaimsRetryRouteImport } from './routes/api/public/pop-claims-retry'
 import { Route as ApiPublicVectorpayStatusRouteImport } from './routes/api/public/vectorpay-status'
@@ -175,11 +172,6 @@ const AdminDirectoryRoute = AdminDirectoryRouteImport.update({
   path: '/admin/directory',
   getParentRoute: () => rootRouteImport,
 } as any)
-const AdminPushRoute = AdminPushRouteImport.update({
-  id: '/admin/push',
-  path: '/admin/push',
-  getParentRoute: () => rootRouteImport,
-} as any)
 const AdminRewardsRoute = AdminRewardsRouteImport.update({
   id: '/admin/rewards',
   path: '/admin/rewards',
@@ -226,19 +218,9 @@ const ApiNectarLinkRoute = ApiNectarLinkRouteImport.update({
   path: '/api/nectar/link',
   getParentRoute: () => rootRouteImport,
 } as any)
-const ApiPublicApkRoute = ApiPublicApkRouteImport.update({
-  id: '/api/public/apk',
-  path: '/api/public/apk',
-  getParentRoute: () => rootRouteImport,
-} as any)
 const ApiPublicBuildIdRoute = ApiPublicBuildIdRouteImport.update({
   id: '/api/public/build-id',
   path: '/api/public/build-id',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ApiPublicLatestReleaseRoute = ApiPublicLatestReleaseRouteImport.update({
-  id: '/api/public/latest-release',
-  path: '/api/public/latest-release',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiPublicNectarpaySyncRoute = ApiPublicNectarpaySyncRouteImport.update({
@@ -341,7 +323,6 @@ export interface FileRoutesByFullPath {
   '/recover-wallet': typeof AuthenticatedRecoverWalletRoute
   '/scan': typeof AuthenticatedScanRouteWithChildren
   '/admin/directory': typeof AdminDirectoryRoute
-  '/admin/push': typeof AdminPushRoute
   '/admin/rewards': typeof AdminRewardsRoute
   '/auth/callback': typeof AuthCallbackRoute
   '/claim/$token': typeof ClaimTokenRoute
@@ -351,9 +332,7 @@ export interface FileRoutesByFullPath {
   '/events/': typeof EventsIndexRoute
   '/scan/success': typeof AuthenticatedScanSuccessRoute
   '/api/nectar/link': typeof ApiNectarLinkRoute
-  '/api/public/apk': typeof ApiPublicApkRoute
   '/api/public/build-id': typeof ApiPublicBuildIdRoute
-  '/api/public/latest-release': typeof ApiPublicLatestReleaseRoute
   '/api/public/nectarpay-sync': typeof ApiPublicNectarpaySyncRoute
   '/api/public/pop-claims-retry': typeof ApiPublicPopClaimsRetryRoute
   '/api/public/vectorpay-status': typeof ApiPublicVectorpayStatusRoute
@@ -392,7 +371,6 @@ export interface FileRoutesByTo {
   '/recover-wallet': typeof AuthenticatedRecoverWalletRoute
   '/scan': typeof AuthenticatedScanRouteWithChildren
   '/admin/directory': typeof AdminDirectoryRoute
-  '/admin/push': typeof AdminPushRoute
   '/admin/rewards': typeof AdminRewardsRoute
   '/auth/callback': typeof AuthCallbackRoute
   '/claim/$token': typeof ClaimTokenRoute
@@ -402,9 +380,7 @@ export interface FileRoutesByTo {
   '/events': typeof EventsIndexRoute
   '/scan/success': typeof AuthenticatedScanSuccessRoute
   '/api/nectar/link': typeof ApiNectarLinkRoute
-  '/api/public/apk': typeof ApiPublicApkRoute
   '/api/public/build-id': typeof ApiPublicBuildIdRoute
-  '/api/public/latest-release': typeof ApiPublicLatestReleaseRoute
   '/api/public/nectarpay-sync': typeof ApiPublicNectarpaySyncRoute
   '/api/public/pop-claims-retry': typeof ApiPublicPopClaimsRetryRoute
   '/api/public/vectorpay-status': typeof ApiPublicVectorpayStatusRoute
@@ -445,7 +421,6 @@ export interface FileRoutesById {
   '/_authenticated/recover-wallet': typeof AuthenticatedRecoverWalletRoute
   '/_authenticated/scan': typeof AuthenticatedScanRouteWithChildren
   '/admin/directory': typeof AdminDirectoryRoute
-  '/admin/push': typeof AdminPushRoute
   '/admin/rewards': typeof AdminRewardsRoute
   '/auth/callback': typeof AuthCallbackRoute
   '/claim/$token': typeof ClaimTokenRoute
@@ -455,9 +430,7 @@ export interface FileRoutesById {
   '/events/': typeof EventsIndexRoute
   '/_authenticated/scan/success': typeof AuthenticatedScanSuccessRoute
   '/api/nectar/link': typeof ApiNectarLinkRoute
-  '/api/public/apk': typeof ApiPublicApkRoute
   '/api/public/build-id': typeof ApiPublicBuildIdRoute
-  '/api/public/latest-release': typeof ApiPublicLatestReleaseRoute
   '/api/public/nectarpay-sync': typeof ApiPublicNectarpaySyncRoute
   '/api/public/pop-claims-retry': typeof ApiPublicPopClaimsRetryRoute
   '/api/public/vectorpay-status': typeof ApiPublicVectorpayStatusRoute
@@ -498,7 +471,6 @@ export interface FileRouteTypes {
     | '/recover-wallet'
     | '/scan'
     | '/admin/directory'
-    | '/admin/push'
     | '/admin/rewards'
     | '/auth/callback'
     | '/claim/$token'
@@ -508,9 +480,7 @@ export interface FileRouteTypes {
     | '/events/'
     | '/scan/success'
     | '/api/nectar/link'
-    | '/api/public/apk'
     | '/api/public/build-id'
-    | '/api/public/latest-release'
     | '/api/public/nectarpay-sync'
     | '/api/public/pop-claims-retry'
     | '/api/public/vectorpay-status'
@@ -549,7 +519,6 @@ export interface FileRouteTypes {
     | '/recover-wallet'
     | '/scan'
     | '/admin/directory'
-    | '/admin/push'
     | '/admin/rewards'
     | '/auth/callback'
     | '/claim/$token'
@@ -559,9 +528,7 @@ export interface FileRouteTypes {
     | '/events'
     | '/scan/success'
     | '/api/nectar/link'
-    | '/api/public/apk'
     | '/api/public/build-id'
-    | '/api/public/latest-release'
     | '/api/public/nectarpay-sync'
     | '/api/public/pop-claims-retry'
     | '/api/public/vectorpay-status'
@@ -601,7 +568,6 @@ export interface FileRouteTypes {
     | '/_authenticated/recover-wallet'
     | '/_authenticated/scan'
     | '/admin/directory'
-    | '/admin/push'
     | '/admin/rewards'
     | '/auth/callback'
     | '/claim/$token'
@@ -611,9 +577,7 @@ export interface FileRouteTypes {
     | '/events/'
     | '/_authenticated/scan/success'
     | '/api/nectar/link'
-    | '/api/public/apk'
     | '/api/public/build-id'
-    | '/api/public/latest-release'
     | '/api/public/nectarpay-sync'
     | '/api/public/pop-claims-retry'
     | '/api/public/vectorpay-status'
@@ -651,7 +615,6 @@ export interface RootRouteChildren {
   SsoTsdRoute: typeof SsoTsdRoute
   TermsRoute: typeof TermsRoute
   AdminDirectoryRoute: typeof AdminDirectoryRoute
-  AdminPushRoute: typeof AdminPushRoute
   AdminRewardsRoute: typeof AdminRewardsRoute
   AuthCallbackRoute: typeof AuthCallbackRoute
   ClaimTokenRoute: typeof ClaimTokenRoute
@@ -660,9 +623,7 @@ export interface RootRouteChildren {
   TxTxidRoute: typeof TxTxidRoute
   EventsIndexRoute: typeof EventsIndexRoute
   ApiNectarLinkRoute: typeof ApiNectarLinkRoute
-  ApiPublicApkRoute: typeof ApiPublicApkRoute
   ApiPublicBuildIdRoute: typeof ApiPublicBuildIdRoute
-  ApiPublicLatestReleaseRoute: typeof ApiPublicLatestReleaseRoute
   ApiPublicNectarpaySyncRoute: typeof ApiPublicNectarpaySyncRoute
   ApiPublicPopClaimsRetryRoute: typeof ApiPublicPopClaimsRetryRoute
   ApiPublicVectorpayStatusRoute: typeof ApiPublicVectorpayStatusRoute
@@ -842,13 +803,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdminDirectoryRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/admin/push': {
-      id: '/admin/push'
-      path: '/admin/push'
-      fullPath: '/admin/push'
-      preLoaderRoute: typeof AdminPushRouteImport
-      parentRoute: typeof rootRouteImport
-    }
     '/admin/rewards': {
       id: '/admin/rewards'
       path: '/admin/rewards'
@@ -912,25 +866,11 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiNectarLinkRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/api/public/apk': {
-      id: '/api/public/apk'
-      path: '/api/public/apk'
-      fullPath: '/api/public/apk'
-      preLoaderRoute: typeof ApiPublicApkRouteImport
-      parentRoute: typeof rootRouteImport
-    }
     '/api/public/build-id': {
       id: '/api/public/build-id'
       path: '/api/public/build-id'
       fullPath: '/api/public/build-id'
       preLoaderRoute: typeof ApiPublicBuildIdRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/public/latest-release': {
-      id: '/api/public/latest-release'
-      path: '/api/public/latest-release'
-      fullPath: '/api/public/latest-release'
-      preLoaderRoute: typeof ApiPublicLatestReleaseRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/public/nectarpay-sync': {
@@ -1082,7 +1022,6 @@ const rootRouteChildren: RootRouteChildren = {
   SsoTsdRoute: SsoTsdRoute,
   TermsRoute: TermsRoute,
   AdminDirectoryRoute: AdminDirectoryRoute,
-  AdminPushRoute: AdminPushRoute,
   AdminRewardsRoute: AdminRewardsRoute,
   AuthCallbackRoute: AuthCallbackRoute,
   ClaimTokenRoute: ClaimTokenRoute,
@@ -1091,9 +1030,7 @@ const rootRouteChildren: RootRouteChildren = {
   TxTxidRoute: TxTxidRoute,
   EventsIndexRoute: EventsIndexRoute,
   ApiNectarLinkRoute: ApiNectarLinkRoute,
-  ApiPublicApkRoute: ApiPublicApkRoute,
   ApiPublicBuildIdRoute: ApiPublicBuildIdRoute,
-  ApiPublicLatestReleaseRoute: ApiPublicLatestReleaseRoute,
   ApiPublicNectarpaySyncRoute: ApiPublicNectarpaySyncRoute,
   ApiPublicPopClaimsRetryRoute: ApiPublicPopClaimsRetryRoute,
   ApiPublicVectorpayStatusRoute: ApiPublicVectorpayStatusRoute,

@@ -8,7 +8,7 @@
 - Wallet plaintext session material stays in memory, not browser storage, so reload locks the vault; do not load remote tracking scripts on this wallet origin.
 - Reward redemption and QR consumption are serialized by database transactions; door-scanner increases require admin approval and audited cumulative limits, to prevent races and repeated gatekeeper grants.
 - Legacy custodial key derivation/provisioning/export is retired; preserve protected historical records until ownership-verified balance reconciliation, because deletion could strand existing funds.
-- Native navigation is limited to wallet origins and current patched Capacitor releases; native-boundary changes need rebuilt binaries, unlike web-only improvements.
+- The wallet is a web app only, installed from the browser (Add to Home Screen). There is no Android or iOS app: do not add Capacitor, app-store builds, a downloadable Android file, native plugins or push notifications. Face ID / fingerprint is the passkey in `src/lib/wallet/passkey-unlock.ts`; card reading is the browser's own reader in `src/lib/wallet/nfc-reader.ts`.
 - Run the wallet safety tests on CI and before reporting security changes complete, because signing, ownership and authorization rules need executable regression coverage.
 - Street-address geocoding runs server-side with the unrestricted server Maps key (src/lib/geocode.server.ts); the managed gateway key is referrer-restricted and Geocoding rejects it.
 - TSD top-ups use an exact-origin, retained-popup receiving-only protocol with locally reconstructed consent signatures and memory-only connection state; deposit instructions remain release-gated until live acceptance passes, so stale or untested connections cannot invite transfers.

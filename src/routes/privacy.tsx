@@ -299,9 +299,10 @@ function PrivacyPage() {
                 success or failure result.
               </li>
               <li>
-                <strong className="text-white">Notifications</strong> — if you opt in,
-                we store a device push token to send event reminders and POP award
-                alerts. You can turn this off at any time in wallet settings.
+                <strong className="text-white">Notifications</strong> — the wallet
+                does not send push notifications. An earlier app version could store a
+                device push token if you opted in; any such token is removed when you
+                delete your account.
               </li>
               <li>
                 <strong className="text-white">Buying TSD from a person</strong> — the
