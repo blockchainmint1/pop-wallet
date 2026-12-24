@@ -5,7 +5,8 @@ Audit reports are published by the auditor on the `auditor/reports` branch under
 
 | Submission | Branch | Commit to review | Base | Status |
 |---|---|---|---|---|
-| [pop-wallet_461b7f5.md](pop-wallet_461b7f5.md) | `fix/pop-grant-broadcast` | `461b7f59431f6efb1c9e4116ec049d75b6093ab4` | `main` `5bf9d56` | Awaiting review. POP grant broadcast fix (production incident), Telegram linking, Refer share and QR, Give checkout note |
+| [pop-wallet_7afe7ab.md](pop-wallet_7afe7ab.md) | `fix/pop-grant-broadcast` | `7afe7ab4fa43a75f3f36bcf532e9f436008298c9` | `main` `5bf9d56` | Awaiting re-review. Answers POP-003 and GIVE-003 |
+| [pop-wallet_461b7f5.md](pop-wallet_461b7f5.md) | `fix/pop-grant-broadcast` | `461b7f59431f6efb1c9e4116ec049d75b6093ab4` | `main` `5bf9d56` | Changes requested: POP-003 and GIVE-003 open |
 | [pop-wallet_2d04d16.md](pop-wallet_2d04d16.md) | `fix/loose-ends-dec24` | `2d04d1651f4d880bd7033d83be9081aaf33ff48f` | `main` `2af9d16` | Conditional approval (`docs/audits/pop-wallet_2d04d16.md` on `auditor/reports`). All four findings closed. Checkout policy accepted by the owner; deployment conditions open |
 | [pop-wallet_91f9065.md](pop-wallet_91f9065.md) | `fix/loose-ends-dec24` | `91f906595ffdcf7d177f6a6f7a74fcf336369740` | `main` `2af9d16` | Changes requested: GIVE-001 closed, GIVE-002 open |
 | [pop-wallet_fec492f.md](pop-wallet_fec492f.md) | `fix/loose-ends-dec24` | `fec492fc4f88e6fb002ab4baed799deb8a298038` | `main` `2af9d16` | Changes requested: POP-001 and POP-002 closed, GIVE-001 open |
