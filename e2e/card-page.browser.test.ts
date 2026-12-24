@@ -206,17 +206,20 @@ describe.skipIf(!BASE).each(["transfer confirms normally", "transfer lookup lose
     expect(await page.getByText("Blue card").count()).toBe(1);
   }, 120_000);
 
-  it.skipIf(!lost)("once the lookup finds the transfer again, the same button removes the card", async () => {
+  it.skipIf(!lost)("once the lookup finds the transfer again, the card is removed", async () => {
     lookupLost = false;
-    await page.getByRole("button", { name: "Lost/Remove" }).click();
-    await page.getByText("This card has been removed.").waitFor({ timeout: 30_000 });
+    // The page also re-checks on its own timer and may remove the card before
+    // the button is pressed; either way the same rule decides. The button's own
+    // path is pinned down without a timer in card-removal.test.ts.
+    await page.getByRole("button", { name: "Lost/Remove" }).click({ timeout: 5_000 }).catch(() => {});
+    await page.getByText("This card has been removed.").waitFor({ timeout: 60_000 });
     expect(await page.getByRole("button", { name: "Lost/Remove" }).count()).toBe(0);
     await shot("4b-removed-after-lookup-recovered");
     expect(chain.state.killed).toHaveLength(1);
     expect(chain.state.walletTsd).toBe(42.5);
     expect(chain.state.broadcasts).toHaveLength(1);
     expect(pageErrors).toEqual([]);
-  }, 60_000);
+  }, 90_000);
 
   it.skipIf(lost)("once the network confirms, Check now removes the card", async () => {
     chain.confirm(chain.state.broadcasts[0]!);
