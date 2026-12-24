@@ -73,7 +73,7 @@ A TSD send names its recipient through the transaction's ordinary outputs: the t
 | `vitest run` | 32 files, 272 tests pass (244 on the tap-fix branch, 28 new) |
 | `vite build` (node-server preset) | succeeds |
 | ESLint on touched files | no findings other than the repository's existing formatting rule |
-| Trial merge with `feat/card-remove-and-sweep` | The same one textual overlap in the option list of `buildUnsignedSend`. Resolved by keeping all options; combined: type-check clean, 346 tests pass, including emptying a pocket that holds split coins. |
+| Trial merge with `feat/card-remove-and-sweep` | The same one textual overlap in the option list of `buildUnsignedSend`. Resolved by keeping all options; combined: type-check clean, 346 tests pass, including that branch's tests for emptying pockets that hold many coins. |
 | Trial merge with `feat/topup-seeds-p2p` | no overlap |
 
 On-device check, new cases: accepts the exact coins in any order, for TSD with TXC and for TXC alone, and signs. Rejects a satoshi moved between coins; one coin to another address; a missing coin (even with the difference returned as change); an extra coin; one large coin when several were approved; several coins when one was approved; a count different from the approved one; a count outside 2 to 8; a TSD split with no TXC; coins under the network minimum; a fee one satoshi over the size allowance (and confirms the unsplit allowance is unchanged).
