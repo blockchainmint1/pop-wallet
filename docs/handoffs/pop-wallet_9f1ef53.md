@@ -71,12 +71,17 @@ New tests in this range: `src/lib/give/charities.test.ts` (5 cases added), `src/
 - A real POP grant with the restored issuer key, and the catch-up of real failed awards on the server.
 - That the hourly `pop-claims-retry` timer exists in the self-hosted database.
 - Telegram against the real bot (token set, webhook registered again).
-- The map with the owner's real Google key on `app.cryptopop.org`.
+- The map with the owner's real Google key on the live site (the key is now set on the server).
 - The install card on a really installed phone (modes were simulated in the browser check).
 - Saving a Give cause against the live site, and one live Give sale to confirm the merchant treats it as paid in full.
 - Honest Money sign-in end to end: still failing for the owner. The wallet's log shows no attempt reaching it,
   which points at Honest Money's side of the hand-back.
 - Known gap, not addressed here: the wallet does not check that `MINTER_WIF` belongs to the POP token's issuer.
+- Two live addresses serve this app: `wallet.cryptopop.org` (the server's main address, where the sign-in
+  service lives) and `app.cryptopop.org`. On `app.cryptopop.org` the last step of member sign-in is blocked by
+  the site's own content security policy (`connect-src 'self'` does not cover the other address). Observed from
+  the live response headers on 24 Dec 2026; not changed in this submission. The owner is deciding whether one
+  address should redirect to the other.
 
 ## Responses by finding ID
 

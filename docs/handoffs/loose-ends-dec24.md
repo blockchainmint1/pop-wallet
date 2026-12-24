@@ -103,7 +103,7 @@ Points for the auditor:
 - A real POP grant with the restored key, and the catch-up of real failed awards on the server.
 - That the hourly `pop-claims-retry` timer exists in the self-hosted database.
 - Telegram against the real bot (needs the token on the server and the webhook registered again).
-- The map with a real Google key on `app.cryptopop.org`.
+- The map with a real Google key on the live site.
 - The install card on a real installed phone.
 - Honest Money sign-in end to end. It still fails for the owner, and the evidence so far (no line at all in
   the wallet's log) says the hand-back from Honest Money never reached the wallet's server.
@@ -112,9 +112,9 @@ Points for the auditor:
 
 1. Telegram: set the secret `TELEGRAM_BOT_TOKEN` (the bot's token from BotFather) with `bin/secret`, run
    `bin/up cryptopop`, then register the webhook once at
-   `https://app.cryptopop.org/api/public/telegram/webhook` with the secret token
+   `https://wallet.cryptopop.org/api/public/telegram/webhook` (the server's main address) with the secret token
    `base64url(sha256("telegram-webhook:" + token))`. The exact commands are in the selfhost guide
    (`docs/hme-wallet.md`, step 8), with this app's address in place of the HME wallet's.
-2. Maps: create a Maps JavaScript API key restricted to `https://app.cryptopop.org/*`, set it as
+2. Maps: create a Maps JavaScript API key restricted to `*.cryptopop.org/*`, set it as
    `GOOGLE_MAPS_BROWSER_KEY`, run `bin/up cryptopop`. Do not reuse the server key.
 3. No database migration in this change.
