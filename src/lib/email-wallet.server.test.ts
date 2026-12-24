@@ -281,3 +281,49 @@ describe("audit POP-002: failures that are never resent cannot crowd out the one
     expect(mint).not.toHaveBeenCalled();
   });
 });
+
+describe("audit POP-003: the hash written on an award is the grant's own", () => {
+  const OURS = "a".repeat(64);
+  const STRANGER = "b".repeat(64);
+  /** mintGrant as the real one ends: the signed grant goes through broadcastGrant with its own id. */
+  const mintThrough = (answer: { kind: "accepted"; txid: string }, nodeHoldsOurs: boolean) => {
+    const send = vi.fn(async () => answer);
+    mint.mockImplementation(async () => {
+      const { broadcastGrant } = await import("./grant-broadcast");
+      return { txHash: await broadcastGrant("00", OURS, { send, has: async () => nodeHoldsOurs }, async () => {}), minterAddress: "issuer" };
+    });
+    return send;
+  };
+
+  it("node names another transaction and does not hold ours: the award fails at the broadcast step, carries no hash, and is never resent", async () => {
+    const { awardPop, retryFailedAwards, neverLeftServer } = await import("./email-wallet.server");
+    const send = mintThrough({ kind: "accepted", txid: STRANGER }, false);
+    await awardPop(sale("inv-mismatch"));
+    const row = table.find((r) => r.source_id === "inv-mismatch")!;
+    expect(row.status).toBe("failed");
+    expect(String(row.error)).toMatch(/^broadcast failed/);
+    expect(neverLeftServer(row.error as string)).toBe(false);
+    expect(row.tx_hash ?? null).toBeNull();
+    expect(JSON.stringify(row)).not.toContain(STRANGER);
+    await retryFailedAwards(10);
+    await awardPop(sale("inv-mismatch")); // a repeated claim for the same sale
+    expect(send).toHaveBeenCalledTimes(1); // one submission in all
+    expect(table.find((r) => r.source_id === "inv-mismatch")!.status).toBe("failed");
+  });
+
+  it("node names another transaction but holds ours: the award is sent under our hash", async () => {
+    const { awardPop } = await import("./email-wallet.server");
+    mintThrough({ kind: "accepted", txid: STRANGER }, true);
+    await awardPop(sale("inv-held"));
+    const row = table.find((r) => r.source_id === "inv-held")!;
+    expect(row.status).toBe("sent");
+    expect(row.tx_hash).toBe(OURS);
+  });
+
+  it("matching id: sent under that hash", async () => {
+    const { awardPop } = await import("./email-wallet.server");
+    mintThrough({ kind: "accepted", txid: OURS }, false);
+    await awardPop(sale("inv-match"));
+    expect(table.find((r) => r.source_id === "inv-match")).toMatchObject({ status: "sent", tx_hash: OURS });
+  });
+});

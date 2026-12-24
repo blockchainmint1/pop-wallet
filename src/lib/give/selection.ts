@@ -1,4 +1,5 @@
 import { matchCause, type Charity } from "./charities";
+import type { ServerCheck } from "./choice-client";
 
 /** Whether NectarPay's signed list of causes is in hand yet. */
 export type CauseListState = "loading" | "verified" | "unavailable";
@@ -35,10 +36,22 @@ export function isChosenCause(selection: GiveSelection, c: Charity): boolean {
 }
 
 /**
- * The one line under "Give" on the POP page. `on` is true only when a named
- * cause is receiving a share, which is when the tile shows its tick.
+ * The one line under "Give" on the POP page.
+ *
+ * `check` is whether the account's saved choice was read from the server.
+ * The tick (`on`) appears only for a listed cause that the server confirmed:
+ * a verified list proves the cause is in the program, not that this account
+ * still supports it. Without confirmation the phone's copy is shown as a
+ * last-known value, and an empty copy is not reported as "nothing picked".
  */
-export function giveTileLine(selection: GiveSelection): { text: string; on: boolean } {
+export function giveTileLine(selection: GiveSelection, check: ServerCheck): { text: string; on: boolean } {
+  if (check === "checking") return { text: "Checking your Give choice…", on: false };
+  if (check !== "confirmed") {
+    // unconfirmed (the server could not answer) or locked (it was not asked)
+    if (selection.state === "chosen") return { text: `Last saved: ${selection.cause.name}. Not confirmed just now.`, on: false };
+    if (selection.state === "none") return { text: "Couldn't check your Give choice. Tap to see it.", on: false };
+    return { text: "A cause was saved on this phone. Tap to check it.", on: false };
+  }
   switch (selection.state) {
     case "chosen":
       return { text: `Giving to ${selection.cause.name}`, on: true };

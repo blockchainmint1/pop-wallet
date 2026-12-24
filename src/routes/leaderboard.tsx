@@ -140,7 +140,8 @@ function PopPage() {
   const [loadingMine, setLoadingMine] = useState(false);
   const [copied, setCopied] = useState(false);
   const [showQr, setShowQr] = useState(false);
-  const giveTile = giveTileLine(useGiveSelection(mnemonic));
+  const give = useGiveSelection(mnemonic);
+  const giveTile = giveTileLine(give.selection, give.check);
   const qrBox = useRef<HTMLDivElement>(null);
   // Bring the code clear of the bottom bar when it opens, so it can be scanned straight away.
   useEffect(() => {

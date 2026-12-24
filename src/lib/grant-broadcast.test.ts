@@ -19,6 +19,31 @@ describe("broadcastGrant: one route, and a refusal is final", () => {
     expect(n.send).toHaveBeenCalledTimes(1);
   });
 
+  it("audit POP-003: an acceptance naming a different id, and the node does not hold ours: fails, and the other id is never returned", async () => {
+    const STRANGER = "b".repeat(64);
+    const n = node({ kind: "accepted", txid: STRANGER }, false);
+    const e = (await broadcastGrant("00", TXID, n.node, noWait).catch((x: Error) => x)) as Error;
+    expect(e).toBeInstanceOf(Error);
+    expect(e.message).toMatch(/^broadcast failed: the node answered with a different transaction id/);
+    expect(e.message).not.toContain(STRANGER);
+    expect(n.send).toHaveBeenCalledTimes(1); // one submission, no other route
+    expect(n.hasTx).toHaveBeenCalledTimes(1);
+    expect(n.hasTx).toHaveBeenCalledWith(TXID); // only our own id is looked up
+  });
+
+  it("audit POP-003: an acceptance naming a different id, but the node does hold ours: success under our id", async () => {
+    const n = node({ kind: "accepted", txid: "b".repeat(64) }, true);
+    await expect(broadcastGrant("00", TXID, n.node, noWait)).resolves.toBe(TXID);
+    expect(n.send).toHaveBeenCalledTimes(1);
+    expect(n.hasTx).toHaveBeenCalledWith(TXID);
+  });
+
+  it("a matching id is not looked up again", async () => {
+    const n = node({ kind: "accepted", txid: TXID });
+    await broadcastGrant("00", TXID, n.node, noWait);
+    expect(n.hasTx).not.toHaveBeenCalled();
+  });
+
   it("refused: fails, is sent exactly once, and nothing else is tried", async () => {
     const n = node({ kind: "refused", reason: "txn-mempool-conflict" });
     await expect(broadcastGrant("00", TXID, n.node, noWait)).rejects.toThrow(/^broadcast failed: node refused: txn-mempool-conflict$/);

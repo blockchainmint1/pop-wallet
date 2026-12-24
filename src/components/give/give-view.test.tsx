@@ -181,13 +181,40 @@ describe("GIVE-002: the page when the server could not confirm the choice", () =
   });
 });
 
-describe("the Give tile on the POP page", () => {
-  it("names the cause with a tick only when a listed cause is receiving a share", async () => {
+describe("the Give tile on the POP page (audit GIVE-003)", () => {
+  const OTHER = "TpSaAdcdekunSpEFbXkx6NTr4RGvqioYxR";
+  const line = async (saved: string | null, check: ServerCheck, list = afterCodes, listState: CauseListState = "verified") => {
     const { giveSelection, giveTileLine } = await import("@/lib/give/selection");
-    expect(giveTileLine(giveSelection(MONSON, afterCodes, "verified"))).toEqual({ text: "Giving to Monson Church", on: true });
-    expect(giveTileLine(giveSelection(null, afterCodes, "verified"))).toEqual({ text: "Pick a church or charity to support", on: false });
-    expect(giveTileLine(giveSelection(MONSON, [], "loading")).on).toBe(false);
-    expect(giveTileLine(giveSelection(MONSON, [], "unavailable"))).toEqual({ text: "A cause is saved. Tap to see it.", on: false });
-    expect(giveTileLine(giveSelection("TpSaAdcdekunSpEFbXkx6NTr4RGvqioYxR", afterCodes, "verified")).on).toBe(false);
+    return giveTileLine(giveSelection(saved, list, listState), check);
+  };
+
+  it("shows the tick only for a listed cause the server confirmed", async () => {
+    expect(await line(MONSON, "confirmed")).toEqual({ text: "Giving to Monson Church", on: true });
+  });
+
+  it("a cached cause with a failed lookup is shown as last saved, with no tick and no 'Giving to'", async () => {
+    const l = await line(MONSON, "unconfirmed");
+    expect(l.on).toBe(false);
+    expect(l.text).toBe("Last saved: Monson Church. Not confirmed just now.");
+    expect(l.text).not.toMatch(/Giving to/);
+  });
+
+  it("no cache and a failed lookup says the choice could not be checked, not that nothing is picked", async () => {
+    const l = await line(null, "unconfirmed");
+    expect(l).toEqual({ text: "Couldn't check your Give choice. Tap to see it.", on: false });
+    expect(l.text).not.toMatch(/Pick a church/);
+  });
+
+  it("a confirmed empty choice invites picking a cause", async () => {
+    expect(await line(null, "confirmed")).toEqual({ text: "Pick a church or charity to support", on: false });
+  });
+
+  it("never ticks while checking, with the wallet locked, or for a cause the list does not name", async () => {
+    for (const check of ["checking", "locked", "unconfirmed"] as ServerCheck[]) {
+      for (const saved of [MONSON, OTHER, null]) expect((await line(saved, check)).on).toBe(false);
+    }
+    expect((await line(OTHER, "confirmed")).on).toBe(false); // saved, confirmed, but not on the list
+    expect((await line(MONSON, "confirmed", [], "loading")).on).toBe(false);
+    expect(await line(MONSON, "confirmed", [], "unavailable")).toEqual({ text: "A cause is saved. Tap to see it.", on: false });
   });
 });

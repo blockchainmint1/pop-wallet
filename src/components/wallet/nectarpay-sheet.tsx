@@ -23,8 +23,9 @@ import {
 } from "@/lib/nectarpay.functions";
 import { isPaidStatus, nectarReceiptUrl, type NectarInvoice } from "@/lib/nectarpay";
 import { prepareSend, prepareSplitSend, broadcastSignedTx } from "@/lib/send.functions";
-import { giveSplitOutcome, noSplitNote, type giveSplitFor } from "@/lib/give/split-rule";
-import { CHOSEN_CHARITY_KEY, parseSignedCauses, parseSignedProgramAddress, type Charity } from "@/lib/give/charities";
+import { checkoutGive, type giveSplitFor } from "@/lib/give/split-rule";
+import { loadChoice, phoneChoiceStore } from "@/lib/give/choice-client";
+import { parseSignedCauses, parseSignedProgramAddress, type Charity } from "@/lib/give/charities";
 import { getSignedCauses } from "@/lib/give/causes.functions";
 import { getGiveRecipient } from "@/lib/give/recipient.functions";
 import { ownerEnvelope } from "@/lib/wallet/nfc-cards";
@@ -297,14 +298,11 @@ export function NectarPaySheet({
       const from = sources.find((s) => (s.balances.tsd ?? 0) >= amount)?.address ?? address;
       // The account's saved Give choice (same one card taps use) wins over this phone's copy,
       // which is wiped when the app is reinstalled.
-      let recipientCode = localStorage.getItem(CHOSEN_CHARITY_KEY);
-      if (!direct) {
-        try {
-          const r = await getGiveRecipient({ data: ownerEnvelope(mnemonic, "give-get", {}) });
-          recipientCode = r.code;
-          if (r.code) localStorage.setItem(CHOSEN_CHARITY_KEY, r.code); else localStorage.removeItem(CHOSEN_CHARITY_KEY);
-        } catch { /* offline: fall back to this phone's copy */ }
-      }
+      // If the server can't answer, this phone's copy is used and the review says it is unconfirmed.
+      const choice = direct
+        ? { saved: null, check: "confirmed" as const }
+        : await loadChoice(() => getGiveRecipient({ data: ownerEnvelope(mnemonic, "give-get", {}) }), phoneChoiceStore);
+      const recipientCode = choice.saved;
       // Cause wallets come fresh from NectarPay's signed list every payment; never saved.
       // The program's 2% wallet is read from the same signed message, checked on this device.
       let causes: Charity[] | null = null;
@@ -319,15 +317,15 @@ export function NectarPaySheet({
       let res: { txid: string } | null = null;
       for (let attempt = 0; attempt < 2 && !res; attempt++) {
         // Give: split only if this store is in Give AND the payer picked a recipient.
-        const outcome = direct ? null : giveSplitOutcome({
+        const give = direct ? null : checkoutGive({
           egiving: (sel.invoice as Partial<NectarInvoice>).egiving ?? inv.egiving,
           recipientCode,
           causes,
           programAddress,
           total: amount,
           merchant: sel.invoice.address,
-        });
-        const split = outcome?.split ?? null;
+        }, choice.check === "confirmed");
+        const split = give?.split ?? null;
         const splitIntent = split ? { from, recipients: split.recipients } : null;
         const intent = { asset: "tsd" as const, from, to: sel.invoice.address, amount };
         const owned = [deriveTxcAddress(mnemonic), deriveLegacyTxcAddress(mnemonic)];
@@ -336,7 +334,7 @@ export function NectarPaySheet({
           : splitIntent ? await prepareSplit({ data: { ...splitIntent, exclude: reservedOutpoints() } })
           : await prepare({ data: { asset: "tsd", from, to: sel.invoice.address, amount, exclude: reservedOutpoints() } });
         const checked = splitIntent ? validateSplitSend(built.psbtBase64, splitIntent, owned) : validateSend(built.psbtBase64, intent, owned);
-        const next = { built, from, to: sel.invoice.address, amount, feeSats: checked.feeSats, split, note: noSplitNote(outcome?.reason ?? null) };
+        const next = { built, from, to: sel.invoice.address, amount, feeSats: checked.feeSats, split, note: give?.note ?? null };
         if (!confirm) { setReview(next); setStage("review"); return; }
         if (!review || review.to !== sel.invoice.address || review.amount !== amount || review.from !== from || !sameSplit(review.split, split) || checked.feeSats > review.feeSats) {
           setReview(next);
@@ -539,7 +537,7 @@ export function NectarPaySheet({
                       💛 Store {review.split.merchant.toFixed(2)} · {review.split.recipientName} {review.split.church.toFixed(2)} · Give program {review.split.platform.toFixed(2)}
                     </p>
                   )}
-                  {!review.split && review.note && (
+                  {review.note && (
                     <p data-give-note className="text-xs text-muted-foreground">{review.note}</p>
                   )}
                   <p className="text-sm">Network fee: {(review.feeSats / 1e8).toFixed(8)} TXC</p>

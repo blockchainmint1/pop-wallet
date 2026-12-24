@@ -80,6 +80,25 @@ export function giveSplitFor(opts: SplitOptions) {
   return giveSplitOutcome(opts).split;
 }
 
+/**
+ * Give at checkout: the split, if any, and the line shown with it.
+ *
+ * `confirmed` is whether the account's saved choice was read from the server
+ * for this payment. When it was not, the choice in hand is this phone's last
+ * copy: a split is still offered (the owner's policy, and the review screen
+ * names every recipient), but it is labelled as unconfirmed, and an empty
+ * copy is never reported as "no cause picked".
+ */
+export function checkoutGive(opts: SplitOptions, confirmed: boolean): { split: ReturnType<typeof giveSplitFor>; note: string | null } {
+  const { split, reason } = giveSplitOutcome(opts);
+  if (split) return { split, note: confirmed ? null : "This uses the cause last saved on this phone. We couldn't confirm it with our server just now." };
+  if (!confirmed && reason.why === "no-cause")
+    return { split: null, note: "We couldn't check your Give choice just now, so this payment goes fully to the store." };
+  if (!confirmed && reason.why === "cause-not-listed")
+    return { split: null, note: "The cause last saved on this phone isn't in the giving program right now, so this payment goes fully to the store. We couldn't confirm your choice just now." };
+  return { split: null, note: noSplitNote(reason) };
+}
+
 /** What the checkout says when a payment at a Give store is not split. Null when there is nothing to say. */
 export function noSplitNote(reason: NoSplitReason | null): string | null {
   switch (reason?.why) {

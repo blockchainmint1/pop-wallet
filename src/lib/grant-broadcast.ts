@@ -15,6 +15,8 @@
 //  - a refusal is final for that transaction; it is never tried elsewhere
 //  - no answer is not a refusal: the node is asked once whether it has the
 //    transaction before the grant is reported as failed
+//  - the id recorded for a grant is the one computed from the signed
+//    transaction; a reply naming any other id is treated as no answer
 //  - every failure starts with "broadcast failed", which the award code reads
 //    as "may have gone out, never send again automatically"
 
@@ -55,13 +57,17 @@ export async function broadcastGrant(
   wait: (ms: number) => Promise<void> = (ms) => new Promise((r) => setTimeout(r, ms)),
 ): Promise<string> {
   const r = await node.send(rawHex);
-  if (r.kind === "accepted") return r.txid;
+  // Only the id worked out from the signed transaction itself is ever
+  // returned and recorded. Whatever id the reply carries is compared, not kept.
+  if (r.kind === "accepted" && r.txid === txid) return txid;
   if (r.kind === "refused") {
     if (ALREADY_HELD.test(r.reason)) return txid;
     throw new Error(`broadcast failed: node refused: ${r.reason}`);
   }
-  // No answer. The node may still have taken it, so look before giving up.
+  // No answer, or an acceptance naming some other transaction. Either way it
+  // is not known whether ours went out, so ask the same node for ours by id.
   await wait(2000);
   if (await node.has(txid)) return txid;
+  if (r.kind === "accepted") throw new Error("broadcast failed: the node answered with a different transaction id; the grant may have gone out");
   throw new Error(`broadcast failed: no answer from the node (${r.reason}); the grant may have gone out`);
 }

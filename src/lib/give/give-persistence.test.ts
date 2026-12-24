@@ -1,7 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { clearGiveChoice, readGiveChoice, GIVE_OFF_FAILED, GIVE_READ_FAILED, type GiveDb } from "./recipient.server";
 import { changeChoice, loadChoice, STOP_FAILED, type ChoiceStore } from "./choice-client";
-import { giveSplitFor } from "./split-rule";
+import { checkoutGive, giveSplitFor } from "./split-rule";
+import { giveSelection, giveTileLine } from "./selection";
 import type { Charity } from "./charities";
 
 /**
@@ -158,5 +159,99 @@ describe("GIVE-002 start to finish: stop fails, retry succeeds, reload", () => {
     expect(await reload()).toEqual({ saved: null, check: "confirmed" });
     expect(p.value).toBeNull();
     expect(splits(p.value)).toBe(false);
+  });
+});
+
+/**
+ * Audit finding GIVE-003: the POP page tile and the checkout line must not
+ * present this phone's copy as the account's confirmed choice.
+ * Each case does what the page and the checkout do: loadChoice, then the line.
+ */
+describe("GIVE-003: what the tile and the checkout say for each lookup result", () => {
+  const BILL = { egiving: { accepted: true, discountPct: 10 }, causes, programAddress: PROGRAM, total: 25, merchant: OWNER };
+  async function look(db: GiveDb, p: ReturnType<typeof phone>) {
+    const choice = await loadChoice(() => readGiveChoice(db, OWNER), p.store);
+    const tile = giveTileLine(giveSelection(choice.saved, causes, "verified"), choice.check);
+    const checkout = checkoutGive({ ...BILL, recipientCode: choice.saved }, choice.check === "confirmed");
+    return { choice, tile, checkout };
+  }
+
+  it("successful lookup, cause active: tick on the tile, split at checkout with no caveat", async () => {
+    const { db } = database({ [OWNER]: MONSON });
+    const r = await look(db, phone(null));
+    expect(r.tile).toEqual({ text: "Giving to Monson Church", on: true });
+    expect(r.checkout.split!.recipients.map((x) => x.amount)).toEqual([22.5, 2, 0.5]);
+    expect(r.checkout.note).toBeNull();
+  });
+
+  it("successful lookup, nothing saved: the tile invites a pick and checkout says no cause is picked", async () => {
+    const { db } = database();
+    const r = await look(db, phone(null));
+    expect(r.tile).toEqual({ text: "Pick a church or charity to support", on: false });
+    expect(r.checkout.split).toBeNull();
+    expect(r.checkout.note).toMatch(/^No cause picked/);
+  });
+
+  it("failed lookup with a cached cause: no tick, and the checkout split is labelled as unconfirmed", async () => {
+    const { db, fail } = database({ [OWNER]: MONSON });
+    fail.read = 1;
+    const r = await look(db, phone(MONSON));
+    expect(r.choice.check).toBe("unconfirmed");
+    expect(r.tile.on).toBe(false);
+    expect(r.tile.text).toMatch(/^Last saved: Monson Church/);
+    // The owner's policy stands: the cached cause is still offered, with every recipient shown for confirmation.
+    expect(r.checkout.split!.recipientName).toBe("Monson Church");
+    expect(r.checkout.note).toMatch(/last saved on this phone.*couldn't confirm/i);
+  });
+
+  it("failed lookup with no cached cause: neither screen claims that no cause is picked", async () => {
+    const { db, fail } = database({ [OWNER]: MONSON });
+    fail.read = 1;
+    const r = await look(db, phone(null));
+    expect(r.tile.text).toBe("Couldn't check your Give choice. Tap to see it.");
+    expect(r.checkout.split).toBeNull();
+    expect(r.checkout.note).toBe("We couldn't check your Give choice just now, so this payment goes fully to the store.");
+    expect(r.checkout.note).not.toMatch(/No cause picked/);
+  });
+
+  it("choice cleared on a second device: a successful lookup drops the stale copy, the tick and the split", async () => {
+    const { db } = database(); // the other phone already stopped giving
+    const p = phone(MONSON); // this phone still remembers the cause
+    const r = await look(db, p);
+    expect(p.value).toBeNull();
+    expect(r.tile).toEqual({ text: "Pick a church or charity to support", on: false });
+    expect(r.checkout.split).toBeNull();
+  });
+
+  it("choice cleared on a second device while this phone's lookup fails: shown as unconfirmed, then corrected on retry", async () => {
+    const { db, fail } = database();
+    const p = phone(MONSON);
+    fail.read = 1;
+    const first = await look(db, p);
+    expect(first.tile.on).toBe(false); // no false confirmation while the truth is unknown
+    expect(first.checkout.note).toMatch(/couldn't confirm/i);
+    const retry = await look(db, p); // the lookup works again
+    expect(retry.choice).toEqual({ saved: null, check: "confirmed" });
+    expect(retry.tile.on).toBe(false);
+    expect(retry.checkout.split).toBeNull();
+    expect(retry.checkout.note).toMatch(/^No cause picked/);
+  });
+
+  it("recovery on retry with the cause still active: unconfirmed first, then the tick and a plain split", async () => {
+    const { db, fail } = database({ [OWNER]: MONSON });
+    const p = phone(MONSON);
+    fail.read = 1;
+    expect((await look(db, p)).tile.on).toBe(false);
+    const retry = await look(db, p);
+    expect(retry.tile).toEqual({ text: "Giving to Monson Church", on: true });
+    expect(retry.checkout.note).toBeNull();
+  });
+
+  it("the unconfirmed label changes the wording only: the proposed split is the same one, so re-confirmation rules are unaffected", async () => {
+    const opts = { ...BILL, recipientCode: MONSON };
+    expect(checkoutGive(opts, false).split).toEqual(checkoutGive(opts, true).split);
+    expect(checkoutGive(opts, true).split).toEqual(giveSplitFor(opts));
+    // a bill under the minimum says so either way
+    expect(checkoutGive({ ...opts, total: 0.23 }, false).note).toBe(checkoutGive({ ...opts, total: 0.23 }, true).note);
   });
 });
