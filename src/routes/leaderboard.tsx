@@ -34,6 +34,7 @@ import { useAuth } from "@/hooks/use-auth";
 import { getMyHmeAffiliate } from "@/lib/hme.functions";
 import { openHmeLogin } from "@/lib/hme";
 import { shareLink } from "@/lib/share-link";
+import { referState } from "@/lib/refer-card";
 import { useGiveSelection } from "@/lib/give/use-give-selection";
 import { giveTileLine } from "@/lib/give/selection";
 import { QRCodeSVG } from "qrcode.react";
@@ -177,13 +178,9 @@ function PopPage() {
     };
   }, [address, fetchRewards]);
 
-  // Read the site address only after the page is live in the browser, so the
-  // server render never touches `window`.
-  const [origin, setOrigin] = useState("");
-  useEffect(() => setOrigin(window.location.origin), []);
-  const inviteLink = hasHme
-    ? affiliate.data?.links?.walletLink ?? ""
-    : address && origin ? `${origin}/?ref=${address}` : "";
+  // Referrals are Honest Money's: the only invite link is the member's own Honest Money link.
+  const refer = referState({ authLoading, hasHme, affiliatePending: affiliate.isPending, walletLink: affiliate.data?.links?.walletLink });
+  const inviteLink = refer.kind === "ready" ? refer.link : "";
 
   const shareInvite = async () => {
     const r = await shareLink(navigator, {
@@ -478,11 +475,11 @@ function PopPage() {
                     Send a friend your invite link
                   </span>
                 </span>
-                <span className="shrink-0 rounded-full border border-white/15 px-2 py-0.5 font-mono text-[9px] uppercase tracking-widest text-muted-foreground">
-                  soon
-                </span>
+                {refer.kind === "ready" ? (
+                  <span data-refer-on className="shrink-0 font-display text-sm font-semibold text-primary">On</span>
+                ) : null}
               </div>
-              {inviteLink && !authLoading ? (
+              {inviteLink ? (
                 <Button
                   type="button"
                   onClick={copyInvite}
@@ -498,7 +495,7 @@ function PopPage() {
                   )}
                 </Button>
               ) : null}
-              {inviteLink && !authLoading ? (
+              {inviteLink ? (
                 <>
                   <div className="mt-2 grid grid-cols-2 gap-2">
                     <Button type="button" onClick={shareInvite}>
@@ -521,30 +518,28 @@ function PopPage() {
                 </>
               ) : (
                 <p className="mt-3 text-xs text-muted-foreground">
-                  {authLoading || (hasHme && affiliate.isPending)
-                    ? "Checking your Honest Money affiliate link…"
-                    : hasHme
-                      ? "Your Honest Money affiliate link is temporarily unavailable."
-                      : "Your invite link appears once your wallet is set up."}
+                  {refer.kind === "checking"
+                    ? "Checking your Honest Money invite link…"
+                    : refer.kind === "unavailable"
+                      ? "Your Honest Money invite link is temporarily unavailable."
+                      : "Your invite link comes from your Honest Money account. Sign in to get it."}
                 </p>
               )}
-              {hasHme && affiliate.data?.links ? (
-                <p className="mt-2 break-words text-[11px] text-muted-foreground">
-                  Your Honest Money link: <a href={affiliate.data.links.defaultLink} target="_blank" rel="noopener noreferrer" className="text-primary underline">{affiliate.data.links.defaultLink}</a>
-                </p>
-              ) : !hasHme && !authLoading ? (
-                <Button variant="link" size="sm" onClick={openHmeLogin} className="mt-1 h-auto px-0 text-xs">
+              {refer.kind === "sign-in" ? (
+                <Button type="button" onClick={openHmeLogin} className="mt-2 w-full">
                   Sign in with Honest Money
                 </Button>
-              ) : hasHme && !affiliate.isPending ? (
+              ) : refer.kind === "unavailable" ? (
                 <Button variant="link" size="sm" disabled={affiliate.isFetching} onClick={() => void affiliate.refetch()} className="mt-1 h-auto px-0 text-xs">
                   Try again
                 </Button>
               ) : null}
-              <p className="mt-2 text-[11px] text-muted-foreground">
-                Referral POP isn't live yet. Keep the link — we will tell you the day it starts
-                crediting.
-              </p>
+              {refer.kind === "ready" ? (
+                <p className="mt-2 text-[11px] text-muted-foreground">
+                  Referrals are tracked and credited by{" "}
+                  <a href="https://honest.money" target="_blank" rel="noopener noreferrer" className="text-primary underline">Honest Money</a>.
+                </p>
+              ) : null}
             </Card>
           </div>
         </section>
