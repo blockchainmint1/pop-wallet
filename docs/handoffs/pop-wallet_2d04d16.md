@@ -113,3 +113,18 @@ database interface in staging; issuer identity for `MINTER_WIF`; reconciling unc
 Telegram, Maps, an installed phone, a live Give save, stop and sale, card funding, and Honest Money sign-in end
 to end. Server setting outside this repository: `app.cryptopop.org` to become the main address with
 `wallet.cryptopop.org` redirecting to it.
+
+## After the review (added 2026-12-24; the reviewed commit is unchanged)
+
+Audit verdict on `2d04d16`: **Conditional approval**, report `docs/audits/pop-wallet_2d04d16.md` on
+`auditor/reports` at `1eb8e3c9eb9e6048b565f0013df7e03d088140e1`. GIVE-001, GIVE-002, POP-001 and POP-002 closed.
+
+**Checkout policy — owner's decision.** The report asked the owner to confirm the difference during a failed
+lookup of the saved cause: QR checkout can fall back to the phone's last saved cause (shown with its amounts on
+the review screen before the member confirms), while a card tap pays the store in full. The owner's answer,
+2026-12-24: "this is fine". The behaviour at `2d04d16` is accepted as it is. The auditor's recommendation to
+label the cached choice as unconfirmed at checkout is not implemented; it remains available as a follow-up.
+
+**Still open before rollout** (from the report's release order): the stale-device checkout test, the POP staging
+checks, issuer identity, reconciling uncertain awards, the hourly timer, the main-address setting, and the live
+acceptance checks.
