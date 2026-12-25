@@ -114,3 +114,72 @@ Carried from the two handoffs and reports; none closed by combining:
   transport); rotation depends on the check-time write succeeding, so failed stamps and the oldest waiting
   award should be monitored.
 - The 25 browser-suite tests were not re-run on any of these commits.
+
+## Release record — 2026-12-25
+
+Run by the owner on the production server; outputs were pasted to the developer, who did not have access to
+the server. `main` was at `57611bf4e7f105ce6d82559076e06d39bac5417c` (this branch, fast-forwarded; source
+identical to `41f639e`).
+
+### Before anything was changed (read-only)
+
+PostgreSQL 17.6. `pop_awards` owned by `postgres`. 87 awards, all `sent`. None pending with a saved id. No
+`pop_award_writeoffs` table, no `pop_awards_tx_hash_key`, no `pop_awards_settle_queue`. Database size 15 MB.
+
+### Rehearsal on a copy of the production awards
+
+A scratch database `award_rehearsal` (owner `postgres`) on the same server. `pop_awards` copied with
+`pg_dump --section=pre-data --section=data` (87 rows, owner `postgres`), then its primary key and
+`UNIQUE (source, source_id)` added, and a `pop_awards_before` copy kept. The three files were read from
+`main` and applied the way `bin/migrate` applies them (`set role postgres`, one transaction per file, stop on
+error). All three applied.
+
+| Check | Result |
+|---|---|
+| Awards before / after | 87 / 87 |
+| By status after | `failed` 5, `sent` 82 |
+| Rows differing from the before-copy (ignoring the new empty column) | 5 |
+| Those five | `f30e564c`, `29b17fa6`, `d91531ea`, `d06d6a33`: `sent → failed`, id cleared, note "recorded transaction … is not on chain; written off by the owner 2026-12-25, not to be resent". `50ba3e5c`: `sent → failed`, id cleared, note "transaction 58ac3b7c… was already recorded for an earlier award; this award was not delivered; written off by the owner 2026-12-25, not to be resent" |
+| Kept award `e629e01f` | `sent`, id `58ac3b7c…` |
+| `pop_award_writeoffs` rows | 5 |
+| Indexes | `pop_awards_settle_queue`, `pop_awards_tx_hash_key` |
+| `tx_checked_at` filled in | 0 |
+| Transaction ids on more than one award | 0 |
+
+**Limits of this rehearsal.** The copy had the table's rows, columns, check constraints and two key
+constraints; not its row-security policies, other indexes, or its link to the organisations table. It was not
+run through PostgREST and had no overlapping workers or node. It establishes what the three files do to the
+real award rows. It is not the fuller staging rehearsal the report for `5e46067` describes.
+
+### Production
+
+| Step | Result |
+|---|---|
+| Stop the app and take a `pg_dump` backup (developer's step 1) | **Not confirmed to the developer**: the owner did not paste this step's output |
+| Pull and migrate | Source at `57611bf`. `bin/migrate`: "applying 0021_pop_award_writeoffs", "applying 0022_pop_award_tx_unique", "applying 0023_pop_award_tx_checked_at", "done: 3 applied, 94 already in place" |
+| Start the app | `bin/up cryptopop`: image built, `cryptopop-web-1` healthy on the new code |
+| Production against the rehearsed copy | Identical on all four lines: `failed=5, sent=82`; 5 archived; both indexes; and the same checksum over every award row (`md5` of all rows as JSON, ordered by id): `8a897a4e60642b3ba019f4fcd609cb46` in both databases. Taken after the app was started |
+
+### Recovery queries through the production PostgREST
+
+From inside the web container, with the app's own service credentials, against `cryptopop-rest-1`
+(PostgREST v14.18, not restarted for this release):
+
+| Request, as the recovery code makes it | Answer |
+|---|---|
+| `GET pop_awards?select=id,tx_hash&status=eq.pending&tx_hash=not.is.null&order=tx_checked_at.asc.nullsfirst,created_at.asc,id.asc&limit=20` | `200 []` |
+| `HEAD pop_awards?select=id&status=eq.pending&tx_hash=not.is.null` with `Prefer: count=exact` | `200`, `Content-Range: */0` |
+| `PATCH pop_awards?id=eq.<an id that does not exist>&status=eq.pending&tx_hash=eq.none` with `{"tx_checked_at": …}` | `200 []` (the API knows the column; no award matched, none changed) |
+
+This shows the production API accepts the order, the count and the new column. With nothing waiting, it does
+not show rotation on real rows.
+
+### Still open
+
+- **Receiving, live:** registration through the wallet, the QR and copied address, and one small deposit with
+  its TSD credit. Not yet done.
+- Whether the app was stopped and a backup taken before the migrations (above). The five before-images are in
+  `pop_award_writeoffs` either way.
+- The hourly run on the new code has not been observed yet.
+- The scratch database `award_rehearsal` is still on the server.
+- No award was reset or resent. The five stay written off.
