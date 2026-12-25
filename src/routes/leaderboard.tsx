@@ -295,7 +295,7 @@ function PopPage() {
                       {new Date(r.created_at).toLocaleDateString()}
                       {r.status === "pending" && " · settling"}
                       {r.status === "failed" && " · failed"}
-                      {r.tx_hash && (
+                      {r.status === "sent" && r.tx_hash && (
                         <>
                           {" · "}
                           <a

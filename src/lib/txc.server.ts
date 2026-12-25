@@ -315,6 +315,7 @@ async function buildAndBroadcast(opts: {
   payloadHex: string;
   refAddress: string; // dust reference output (receiver for grants, issuer for issuance)
   minterWif: string;
+  beforeBroadcast?: BeforeBroadcast;
 }): Promise<{ txHash: string; minterAddress: string }> {
   return withMintLock(async () => {
     // Explorer indexing can lag a beat behind a just-broadcast tx; if we still
@@ -338,6 +339,7 @@ async function buildAndBroadcastLocked(opts: {
   payloadHex: string;
   refAddress: string;
   minterWif: string;
+  beforeBroadcast?: BeforeBroadcast;
 }): Promise<{ txHash: string; minterAddress: string }> {
   const { keyPair, address: issuer, network } = loadKey(opts.minterWif);
 
@@ -388,6 +390,8 @@ async function buildAndBroadcastLocked(opts: {
   psbt.finalizeAllInputs();
   const tx = psbt.extractTransaction();
 
+  // The caller writes this id down before anything is sent. If it cannot, nothing is sent.
+  await opts.beforeBroadcast?.(tx.getId());
   const txid = await broadcastGrant(tx.toHex(), tx.getId(), { send: sendToNode, has: nodeHasTx });
   return { txHash: txid, minterAddress: issuer };
 }
@@ -395,6 +399,18 @@ async function buildAndBroadcastLocked(opts: {
 // ---------- public API ----------
 
 export type MintResult = { txHash: string; minterAddress: string };
+
+/**
+ * Called with the signed grant's own id after signing and before it is sent, once
+ * per build (a rebuild after a coin conflict calls it again with the new id).
+ * If it throws, that build is not sent.
+ */
+export type BeforeBroadcast = (txid: string) => Promise<void>;
+
+/** True when the node holds this transaction, in its mempool or in a block. False also when the node cannot be asked. */
+export function grantIsKnown(txid: string): Promise<boolean> {
+  return nodeHasTx(txid);
+}
 
 export async function mintGrant(opts: {
   amount: number;
@@ -404,6 +420,7 @@ export async function mintGrant(opts: {
   propertyId?: number;
   /** Override minter WIF (per-org). Falls back to MINTER_WIF/TXC_WIF env. */
   minterWif?: string;
+  beforeBroadcast?: BeforeBroadcast;
 }): Promise<MintResult> {
   const propertyId = opts.propertyId ?? envPropertyId();
   const minterWif = opts.minterWif ?? envMinterWif();
@@ -414,7 +431,7 @@ export async function mintGrant(opts: {
     amountStr,
     memo,
   ]);
-  return buildAndBroadcast({ payloadHex, refAddress: opts.toAddress, minterWif });
+  return buildAndBroadcast({ payloadHex, refAddress: opts.toAddress, minterWif, beforeBroadcast: opts.beforeBroadcast });
 }
 
 /**

@@ -5,8 +5,21 @@ const table: Row[] = [];
 const mint = vi.fn();
 /** Lets a test hold a reader after it has read its rows, the way a slow network would. */
 let afterRead: (() => Promise<void>) | null = null;
-/** Makes the next write of a "sent" result fail the way a lost database connection would. */
-let failNextSentWrite: { code: string; message: string } | null = null;
+/**
+ * What happens to the next updates, in order (one entry per update; none left means normal):
+ * "error" the write is refused and nothing changes; "lost" the write goes in but the reply is an error;
+ * "zero" nothing changes and no row is named; "crash" the process dies at that point.
+ */
+type Fault = "error" | "lost" | "zero" | "crash" | null;
+const faults: Fault[] = [];
+/** How many of the next single-row reads fail, as during a database outage. */
+let unreadable = 0;
+const OUTAGE = { code: "08006", message: "connection failure" };
+/** Grants that were actually sent, in order, and what the node therefore holds. */
+const broadcasts: string[] = [];
+const nodeHolds = new Set<string>();
+/** Runs at the instant a grant is sent (after its id was handed over), so a test can look at or disturb that moment. */
+let atSend: ((txid: string) => void) | null = null;
 const copy = (rows: Row[]) => rows.map((r) => ({ ...r }));
 const like = (value: unknown, pattern: string) => {
   const p = pattern.toLowerCase(), v = String(value ?? "").toLowerCase();
@@ -24,11 +37,14 @@ function query() {
   let writeError: { code: string; message: string } | null = null;
   const run = () => {
     const rows = table.filter((r) => filters.every((f) => f(r))).slice(0, max);
+    if (patch) {
+      const fault = faults.shift() ?? null;
+      if (fault === "crash") throw new Error("process died");
+      if (fault === "zero") return [];
+      if (fault === "error") { writeError = OUTAGE; return []; }
+      if (fault === "lost") writeError = OUTAGE; // and the write still goes in below
+    }
     if (patch && rows.length) {
-      if (patch.status === "sent" && failNextSentWrite) {
-        writeError = failNextSentWrite; failNextSentWrite = null;
-        return [];
-      }
       // The unique index on tx_hash: a transaction id already on another award is refused and nothing is written.
       if (patch.tx_hash != null && table.some((r) => !rows.includes(r) && r.tx_hash === patch!.tx_hash)) {
         writeError = { code: "23505", message: 'duplicate key value violates unique constraint "pop_awards_tx_hash_key"' };
@@ -52,15 +68,17 @@ function query() {
     update(v: Record<string, unknown>) { patch = v; return q; },
     select() { return q; },
     eq(k: string, v: unknown) { filters.push((r) => r[k] === v); return q; },
+    is(k: string, v: null) { filters.push((r) => (r[k] ?? null) === v); return q; },
     gte(k: string, v: string) { filters.push((r) => String(r[k]) >= v); return q; },
     or(expr: string) {
       const parts = expr.split(",").map((x) => /^(\w+)\.ilike\.(.+)$/.exec(x)!);
       filters.push((r) => parts.some((m) => like(r[m[1]], m[2])));
       return q;
     },
-    not(k: string, op: string, pattern: string) {
-      if (op !== "ilike") throw new Error("only ilike is stood in for");
-      filters.push((r) => !like(r[k], pattern));
+    not(k: string, op: string, pattern: string | null) {
+      if (op === "is" && pattern === null) { filters.push((r) => (r[k] ?? null) !== null); return q; }
+      if (op !== "ilike") throw new Error("only ilike and is-null are stood in for");
+      filters.push((r) => !like(r[k], pattern as string));
       return q;
     },
     order() { return q; },
@@ -68,13 +86,15 @@ function query() {
     single: async () => inserted ?? { data: copy(run())[0] ?? null, error: null },
     // Rows are handed out as copies, as a real database does: a reader keeps what it read.
     maybeSingle: async () => {
+      if (unreadable > 0) { unreadable--; return { data: null, error: OUTAGE }; }
       const data = copy(run())[0] ?? null;
       const hold = afterRead; afterRead = null;
       if (hold) await hold();
       return { data, error: null };
     },
-    then(resolve: (v: { data: Row[]; error: { code: string; message: string } | null }) => void) {
-      const data = copy(run());
+    then(resolve: (v: { data: Row[]; error: { code: string; message: string } | null }) => void, reject: (e: unknown) => void) {
+      let data: Row[];
+      try { data = copy(run()); } catch (e) { reject(e); return; }
       const hold = patch ? null : afterRead;
       if (hold) { afterRead = null; void hold().then(() => resolve({ data, error: writeError })); }
       else resolve({ data, error: writeError });
@@ -84,7 +104,26 @@ function query() {
 }
 
 vi.mock("@/integrations/supabase/client.server", () => ({ supabaseAdmin: { from: () => query() } }));
-vi.mock("./txc.server", () => ({ mintGrant: (...a: unknown[]) => mint(...a) }));
+// The sender as the real one behaves: the signed grant's id goes to the caller first; only if that returns is it sent.
+// A test's `mint` decides the id (or the failure). An error carrying `plannedTx` failed at the broadcast step, after the id was handed over.
+vi.mock("./txc.server", () => ({
+  mintGrant: async (opts: { beforeBroadcast?: (txid: string) => Promise<void> }) => {
+    let planned: { txHash: string; minterAddress: string };
+    try {
+      planned = await mint(opts);
+    } catch (e) {
+      const txid = (e as { plannedTx?: string }).plannedTx;
+      if (txid) await opts.beforeBroadcast?.(txid);
+      throw e;
+    }
+    await opts.beforeBroadcast?.(planned.txHash);
+    atSend?.(planned.txHash);
+    broadcasts.push(planned.txHash);
+    nodeHolds.add(planned.txHash);
+    return planned;
+  },
+  grantIsKnown: async (txid: string) => nodeHolds.has(txid),
+}));
 
 const WALLET = "TnrA8dWd4eYZekRVHXZjmwMznEDsVGdpsg";
 const NO_KEY = "MINTER_WIF (or TXC_WIF) not configured";
@@ -100,7 +139,11 @@ const sale = (sourceId: string, amount = 5) => ({
 
 beforeEach(() => {
   afterRead = null;
-  failNextSentWrite = null;
+  faults.length = 0;
+  unreadable = 0;
+  broadcasts.length = 0;
+  nodeHolds.clear();
+  atSend = null;
   table.length = 0;
   mint.mockReset();
   vi.spyOn(console, "error").mockImplementation(() => {});
@@ -435,18 +478,236 @@ describe("one transaction id stands on one award only", () => {
     expect(hashes()).toEqual([T1, T2]);
   });
 
-  it("the grant went out but the ledger could not be written: never sent again, and the id is kept in the note", async () => {
+  it("an award with no sale reference that collides is held for a person and never sent on its own", async () => {
     const { awardPop, retryFailedAwards, neverLeftServer } = await import("./email-wallet.server");
     mint.mockResolvedValue({ txHash: T1, minterAddress: "issuer" });
-    failNextSentWrite = { code: "08006", message: "connection failure" };
-    expect((await awardPop(sale("tap-1", 1))).status).toBe("failed");
-    const row = byId("tap-1");
-    expect(row.status).toBe("failed");
-    expect(String(row.error)).toMatch(/^broadcast failed: sent as c{64} but the ledger could not be updated/);
-    expect(neverLeftServer(row.error as string)).toBe(false);
-    await retryFailedAwards(10);
     await awardPop(sale("tap-1", 1));
+    const res = await awardPop({ ...sale("unused", 1), sourceId: null });
+    expect(res.status).toBe("failed");
+    const held = table.find((r) => r.id === res.awardId)!;
+    expect(held.status).toBe("failed");
+    expect(held.tx_hash ?? null).toBeNull();
+    expect(String(held.error)).toMatch(/^held for review: same transaction as another award/);
+    expect(String(held.error)).toContain(T1);
+    expect(neverLeftServer(held.error as string)).toBe(false);
+    mint.mockClear();
+    expect(await retryFailedAwards(10)).toEqual({ sent: 0, failed: 0 });
+    expect(mint).not.toHaveBeenCalled();
+    expect(broadcasts).toEqual([T1]);
+  });
+
+  it("the same transaction is caught before it is sent: one broadcast for two awards", async () => {
+    const { awardPop } = await import("./email-wallet.server");
+    mint.mockResolvedValue({ txHash: T1, minterAddress: "issuer" });
+    await awardPop(sale("tap-1", 1));
+    await awardPop(sale("tap-2", 1));
+    expect(mint).toHaveBeenCalledTimes(2); // both were built
+    expect(broadcasts).toEqual([T1]); // one was sent
+  });
+});
+
+describe("audit POP-005: every change to an award is confirmed, and the grant's id is saved before it is sent", () => {
+  const T = "e".repeat(64);
+  const T_NEXT = "f".repeat(64);
+  const byId = (sourceId: string) => table.find((r) => r.source_id === sourceId)!;
+  const grant = (txHash = T) => mint.mockResolvedValue({ txHash, minterAddress: "issuer" });
+  const unresolved = () => (console.error as unknown as { mock: { calls: unknown[][] } }).mock.calls.filter((c) => String(c[0]).includes("UNRESOLVED"));
+
+  it("the id is on the award, still pending, at the moment the grant is sent", async () => {
+    const { awardPop } = await import("./email-wallet.server");
+    let seenAtSend: Row | undefined;
+    mint.mockImplementation(async () => ({ txHash: T, minterAddress: "issuer" }));
+    atSend = () => { seenAtSend = { ...byId("inv-1") }; };
+    expect((await awardPop(sale("inv-1"))).status).toBe("sent");
+    expect(seenAtSend).toMatchObject({ status: "pending", tx_hash: T });
+    expect(byId("inv-1")).toMatchObject({ status: "sent", tx_hash: T, error: null });
+  });
+
+  it("the grant goes out and then every write fails: the award stays pending with its id, and is never sent again", async () => {
+    const { awardPop, retryFailedAwards } = await import("./email-wallet.server");
+    grant();
+    faults.push(null, "error", "error"); // the id is saved; marking it sent fails twice
+    unreadable = 5; // and the award cannot be read back either
+    expect((await awardPop(sale("inv-1"))).status).toBe("sent"); // the grant did go out
+    expect(byId("inv-1")).toMatchObject({ status: "pending", tx_hash: T });
+    expect(unresolved()).toHaveLength(1);
+    expect(String(unresolved()[0][0])).toContain(T);
+    unreadable = 0;
+    // Still down for writes: neither the catch-up nor a repeated claim sends anything.
+    faults.push("error", "error", "error", "error");
+    expect(await retryFailedAwards(10)).toEqual({ sent: 0, failed: 0 });
+    expect((await awardPop(sale("inv-1"))).status).toBe("duplicate");
     expect(mint).toHaveBeenCalledTimes(1);
-    expect(byId("tap-1").status).toBe("failed");
+    expect(broadcasts).toEqual([T]);
+  });
+
+  it("the audit's case: a send that fails at the broadcast step, and the failure cannot be written either", async () => {
+    const { awardPop, retryFailedAwards, settleReservedAwards } = await import("./email-wallet.server");
+    mint.mockRejectedValue(Object.assign(new Error("broadcast failed: no answer from the node (timeout); the grant may have gone out"), { plannedTx: T }));
+    faults.push(null, "error", "error"); // the id is saved; recording the failure fails twice
+    unreadable = 5;
+    expect((await awardPop(sale("inv-1"))).status).toBe("failed");
+    // Not lost: the award carries the id it may have gone out under.
+    expect(byId("inv-1")).toMatchObject({ status: "pending", tx_hash: T });
+    expect(unresolved()).toHaveLength(1);
+    unreadable = 0;
+    mint.mockClear();
+    // The node does not show it: nothing is changed and nothing is sent, on every run.
+    expect(await settleReservedAwards()).toEqual({ settled: 0, unresolved: 1 });
+    expect(await retryFailedAwards(10)).toEqual({ sent: 0, failed: 0 });
+    expect(byId("inv-1")).toMatchObject({ status: "pending", tx_hash: T });
+    // It turns out the node did take it: the award is marked sent under that id.
+    nodeHolds.add(T);
+    expect(await settleReservedAwards()).toEqual({ settled: 1, unresolved: 0 });
+    expect(byId("inv-1")).toMatchObject({ status: "sent", tx_hash: T, error: null });
+    expect(mint).not.toHaveBeenCalled();
+  });
+
+  it("marking sent goes in but the reply is lost: it is read back, not written twice, and not reported unresolved", async () => {
+    const { awardPop } = await import("./email-wallet.server");
+    grant();
+    faults.push(null, "lost");
+    expect((await awardPop(sale("inv-1"))).status).toBe("sent");
+    const row = byId("inv-1");
+    expect(row).toMatchObject({ status: "sent", tx_hash: T });
+    const sentAt = row.sent_at;
+    expect(faults).toHaveLength(0);
+    expect(unresolved()).toHaveLength(0);
+    expect(byId("inv-1").sent_at).toBe(sentAt);
+    expect(broadcasts).toEqual([T]);
+  });
+
+  it("saving the id goes in but the reply is lost: the grant is sent once under that id", async () => {
+    const { awardPop } = await import("./email-wallet.server");
+    grant();
+    faults.push("lost");
+    expect((await awardPop(sale("inv-1"))).status).toBe("sent");
+    expect(byId("inv-1")).toMatchObject({ status: "sent", tx_hash: T });
+    expect(broadcasts).toEqual([T]);
+  });
+
+  it("the id cannot be saved: nothing is sent, and the award goes out on a later run", async () => {
+    const { awardPop, retryFailedAwards, neverLeftServer } = await import("./email-wallet.server");
+    grant();
+    faults.push("error", "error"); // saving the id fails twice
+    expect((await awardPop(sale("inv-1"))).status).toBe("failed");
+    expect(broadcasts).toEqual([]);
+    const row = byId("inv-1");
+    expect(row.status).toBe("failed");
+    expect(row.tx_hash ?? null).toBeNull();
+    expect(String(row.error)).toMatch(/^grant not sent: its transaction id could not be saved first/);
+    expect(neverLeftServer(row.error as string)).toBe(true);
+    expect(await retryFailedAwards(10)).toEqual({ sent: 1, failed: 0 });
+    expect(byId("inv-1")).toMatchObject({ status: "sent", tx_hash: T });
+    expect(broadcasts).toEqual([T]);
+  });
+
+  it("the id cannot be saved and the failure cannot be written either: nothing is sent, the award is pending with no id", async () => {
+    const { awardPop, settleReservedAwards } = await import("./email-wallet.server");
+    grant();
+    faults.push("error", "error", "error", "error");
+    unreadable = 10;
+    expect((await awardPop(sale("inv-1"))).status).toBe("failed");
+    expect(broadcasts).toEqual([]);
+    expect(byId("inv-1")).toMatchObject({ status: "pending" });
+    expect(byId("inv-1").tx_hash ?? null).toBeNull();
+    expect(unresolved()).toHaveLength(1);
+    unreadable = 0;
+    expect(await settleReservedAwards()).toEqual({ settled: 0, unresolved: 0 }); // no id, so nothing to settle
+  });
+
+  it("a write that names no row is not believed: an award that is no longer pending is not sent and not overwritten", async () => {
+    const { awardPop } = await import("./email-wallet.server");
+    grant();
+    // Someone else settles the award's fate between its creation and the send.
+    mint.mockImplementation(async () => {
+      Object.assign(byId("inv-1"), { status: "failed", error: "invalid_wallet_address" });
+      return { txHash: T, minterAddress: "issuer" };
+    });
+    expect((await awardPop(sale("inv-1"))).status).toBe("failed");
+    expect(broadcasts).toEqual([]);
+    expect(byId("inv-1")).toMatchObject({ status: "failed", error: "invalid_wallet_address" });
+    expect(byId("inv-1").tx_hash ?? null).toBeNull();
+  });
+
+  it("marking sent names no row because the settling run already did it: counted as sent, nothing overwritten", async () => {
+    const { awardPop } = await import("./email-wallet.server");
+    grant();
+    // The settling run marks it sent in the instant the grant goes out.
+    atSend = () => { Object.assign(byId("inv-1"), { status: "sent", sent_at: "2026-12-25T00:00:00.000Z" }); };
+    expect((await awardPop(sale("inv-1"))).status).toBe("sent");
+    expect(byId("inv-1")).toMatchObject({ status: "sent", tx_hash: T, sent_at: "2026-12-25T00:00:00.000Z" });
+    expect(unresolved()).toHaveLength(0);
+  });
+
+  it("the server stops right after the grant goes out: after a restart the award is settled, with one grant in all", async () => {
+    const { awardPop, retryFailedAwards, settleReservedAwards } = await import("./email-wallet.server");
+    grant();
+    faults.push(null, "crash"); // the id is saved, the grant is sent, the process dies before marking it
+    await expect(awardPop(sale("inv-1"))).rejects.toThrow("process died");
+    expect(byId("inv-1")).toMatchObject({ status: "pending", tx_hash: T });
+    expect(broadcasts).toEqual([T]);
+    // Restart. A different id would come out if anything were built again.
+    grant(T_NEXT);
+    expect((await awardPop(sale("inv-1"))).status).toBe("duplicate"); // the store reports the sale again
+    expect(await retryFailedAwards(10)).toEqual({ sent: 0, failed: 0 });
+    expect(await settleReservedAwards()).toEqual({ settled: 1, unresolved: 0 });
+    expect(await settleReservedAwards()).toEqual({ settled: 0, unresolved: 0 });
+    expect(byId("inv-1")).toMatchObject({ status: "sent", tx_hash: T, error: null });
+    expect(mint).toHaveBeenCalledTimes(1);
+    expect(broadcasts).toEqual([T]);
+  });
+
+  it("the server stops after saving the id and before sending: the award waits for a person; nothing is sent again", async () => {
+    const { awardPop, retryFailedAwards, settleReservedAwards } = await import("./email-wallet.server");
+    mint.mockImplementation(async () => ({ txHash: T, minterAddress: "issuer" }));
+    atSend = () => { throw new Error("process died"); };
+    await awardPop(sale("inv-1")).catch(() => {});
+    atSend = null;
+    // What a real stop leaves: pending, with the id. (The stand-in's catch may have recorded a failure; put it as a dead process leaves it.)
+    Object.assign(byId("inv-1"), { status: "pending", error: null, tx_hash: T });
+    grant(T_NEXT);
+    expect(await settleReservedAwards()).toEqual({ settled: 0, unresolved: 1 });
+    expect(await retryFailedAwards(10)).toEqual({ sent: 0, failed: 0 });
+    expect((await awardPop(sale("inv-1"))).status).toBe("duplicate");
+    expect(byId("inv-1")).toMatchObject({ status: "pending", tx_hash: T });
+    expect(mint).toHaveBeenCalledTimes(1);
+    expect(broadcasts).toEqual([]);
+  });
+
+  it("settling never overwrites a result recorded in the meantime", async () => {
+    const { settleReservedAwards } = await import("./email-wallet.server");
+    table.push({ id: "p1", status: "pending", tx_hash: T, error: null, source: "nectarpay", source_id: "inv-1", wallet_address: WALLET, amount: 1, created_at: new Date().toISOString() });
+    nodeHolds.add(T);
+    // Between reading the list and writing, someone records a different outcome.
+    afterRead = async () => { Object.assign(table[0], { status: "failed", error: "held for review: by hand" }); };
+    expect(await settleReservedAwards()).toEqual({ settled: 0, unresolved: 1 });
+    expect(table[0]).toMatchObject({ status: "failed", error: "held for review: by hand", tx_hash: T });
+  });
+
+  it("a rebuild after a coin conflict replaces the saved id, and only the id that was sent is recorded", async () => {
+    const { awardPop } = await import("./email-wallet.server");
+    // The real sender calls back once per build; the first build is refused for a coin conflict, the second is sent.
+    mint.mockImplementation(async (opts: { beforeBroadcast: (txid: string) => Promise<void> }) => {
+      await opts.beforeBroadcast(T);
+      expect(byId("inv-1")).toMatchObject({ status: "pending", tx_hash: T });
+      return { txHash: T_NEXT, minterAddress: "issuer" };
+    });
+    expect((await awardPop(sale("inv-1"))).status).toBe("sent");
+    expect(byId("inv-1")).toMatchObject({ status: "sent", tx_hash: T_NEXT });
+    expect(table.filter((r) => r.tx_hash === T)).toHaveLength(0);
+  });
+
+  it("a failure that proves nothing went out clears a saved id; a failure at the broadcast step keeps it", async () => {
+    const { awardPop, neverLeftServer } = await import("./email-wallet.server");
+    mint.mockRejectedValueOnce(Object.assign(new Error("issuer has no UTXOs — needs funding"), { plannedTx: T }));
+    await awardPop(sale("inv-1"));
+    expect(byId("inv-1")).toMatchObject({ status: "failed" });
+    expect(byId("inv-1").tx_hash ?? null).toBeNull();
+    expect(neverLeftServer(byId("inv-1").error as string)).toBe(true);
+    mint.mockRejectedValueOnce(Object.assign(new Error("broadcast failed: node refused: bad-txns"), { plannedTx: T_NEXT }));
+    await awardPop(sale("inv-2"));
+    expect(byId("inv-2")).toMatchObject({ status: "failed", tx_hash: T_NEXT });
+    expect(neverLeftServer(byId("inv-2").error as string)).toBe(false);
   });
 });
