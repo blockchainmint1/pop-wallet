@@ -6,5 +6,6 @@
 | POP grant broadcast, Telegram linking, referral sharing and Give displays | 7afe7ab4fa43a75f3f36bcf532e9f436008298c9 | Conditional approval | POP-003 and GIVE-003 closed. Confirm cached checkout policy, node and staging checks, and live acceptance. Reconcile the prior award before any resend. | [Initial review](pop-wallet_461b7f5.md) · [Re-review](pop-wallet_7afe7ab.md) |
 | Honest Money Refer card | 2545b8139f8375564fb772a5e809019702800d7d | Conditional approval | REF-001 closed in [4e18d1c](pop-wallet_4e18d1c.md). Verify Honest Money attribution and credit with a controlled referral. | [Initial review](pop-wallet_2545b81.md) |
 | Award transaction uniqueness, historical write-offs and REF-001 | 4e18d1cc6c3e4cdf372da92b708ef683f0a4e08b | Changes requested | POP-004 restrict write-offs. POP-005 handle failed recording after broadcast. Hold migration and resends. | [Initial review](pop-wallet_4e18d1c.md) |
+| USDC top-up and TSD receiving | dcd89435e5a7bdadd510eda7baab7330096b0da7 | Changes requested | TSD-001 align network instructions. TSD-002 correct progress and retry advice. Verify registration and credit after fixes. | [Initial review](pop-wallet_dcd8943.md) |
 
 Each verdict applies only to the named implementation. The owner makes the release decision.
