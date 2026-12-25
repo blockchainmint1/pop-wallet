@@ -156,10 +156,11 @@ Chromium, 420×900. Wallet created and unlocked, Top up → Stablecoins (USDC) �
 
 ## Unresolved checks
 
-- **Not run against the live bridge.** The deployed bridge's version was not confirmed to be `c81d430`. The
-  owner can confirm the key and name before deploying, without the new code, with the command in the
-  developer's message of 2026-12-25 (it signs an empty nonce request as `cryptopop-wallet` from the web
-  container and prints only the status).
+- **Live bridge: the nonce step is confirmed, the registration step is not.** On 2026-12-25 the owner ran a
+  signed, empty nonce request as `cryptopop-wallet` from the production web container, using the key stored
+  there, and the live bridge answered `200`. That confirms the key, the name and the request signing against
+  the deployed bridge. It was a one-off command, not the new code, and it did not register an address. The
+  deployed bridge's version was not confirmed to be `c81d430`.
 - No real deposit has been made to an address obtained this way. The first one should be a small amount.
 - Whether PYUSD sent to a receiving address is credited (bridge question).
 - The bridge's 20-a-minute allowance per wallet app (bridge question; see behaviour change 2).
