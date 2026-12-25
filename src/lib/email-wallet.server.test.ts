@@ -5,6 +5,8 @@ const table: Row[] = [];
 const mint = vi.fn();
 /** Lets a test hold a reader after it has read its rows, the way a slow network would. */
 let afterRead: (() => Promise<void>) | null = null;
+/** Makes the next write of a "sent" result fail the way a lost database connection would. */
+let failNextSentWrite: { code: string; message: string } | null = null;
 const copy = (rows: Row[]) => rows.map((r) => ({ ...r }));
 const like = (value: unknown, pattern: string) => {
   const p = pattern.toLowerCase(), v = String(value ?? "").toLowerCase();
@@ -19,8 +21,20 @@ function query() {
   let patch: Record<string, unknown> | null = null;
   let inserted: { data: unknown; error: unknown } | null = null;
   let max = Infinity;
+  let writeError: { code: string; message: string } | null = null;
   const run = () => {
     const rows = table.filter((r) => filters.every((f) => f(r))).slice(0, max);
+    if (patch && rows.length) {
+      if (patch.status === "sent" && failNextSentWrite) {
+        writeError = failNextSentWrite; failNextSentWrite = null;
+        return [];
+      }
+      // The unique index on tx_hash: a transaction id already on another award is refused and nothing is written.
+      if (patch.tx_hash != null && table.some((r) => !rows.includes(r) && r.tx_hash === patch!.tx_hash)) {
+        writeError = { code: "23505", message: 'duplicate key value violates unique constraint "pop_awards_tx_hash_key"' };
+        return [];
+      }
+    }
     if (patch) for (const r of rows) Object.assign(r, patch);
     return rows;
   };
@@ -59,11 +73,11 @@ function query() {
       if (hold) await hold();
       return { data, error: null };
     },
-    then(resolve: (v: { data: Row[]; error: null }) => void) {
+    then(resolve: (v: { data: Row[]; error: { code: string; message: string } | null }) => void) {
       const data = copy(run());
       const hold = patch ? null : afterRead;
-      if (hold) { afterRead = null; void hold().then(() => resolve({ data, error: null })); }
-      else resolve({ data, error: null });
+      if (hold) { afterRead = null; void hold().then(() => resolve({ data, error: writeError })); }
+      else resolve({ data, error: writeError });
     },
   };
   return q;
@@ -74,12 +88,19 @@ vi.mock("./txc.server", () => ({ mintGrant: (...a: unknown[]) => mint(...a) }));
 
 const WALLET = "TnrA8dWd4eYZekRVHXZjmwMznEDsVGdpsg";
 const NO_KEY = "MINTER_WIF (or TXC_WIF) not configured";
+/** A mint stand-in that gives every grant its own transaction id, as separate grants have. */
+let minted = 0;
+const distinctGrants = (delayMs = 0) => async () => {
+  if (delayMs) await new Promise((r) => setTimeout(r, delayMs));
+  return { txHash: (++minted).toString(16).padStart(64, "0"), minterAddress: "issuer" };
+};
 const sale = (sourceId: string, amount = 5) => ({
   email: "x@wallet.cryptopop.org", amount, source: "nectarpay", sourceId, memo: "Shopping at Test Store", label: "Purchase @ Test Store", walletOverride: WALLET,
 });
 
 beforeEach(() => {
   afterRead = null;
+  failNextSentWrite = null;
   table.length = 0;
   mint.mockReset();
   vi.spyOn(console, "error").mockImplementation(() => {});
@@ -160,7 +181,7 @@ describe("catching up the backlog", () => {
   it("sends the awards that never left the server, up to the limit, and marks them sent", async () => {
     const { retryFailedAwards } = await import("./email-wallet.server");
     table.push(failed("a", NO_KEY), failed("b", NO_KEY), failed("c", NO_KEY));
-    mint.mockResolvedValue({ txHash: "34".repeat(32), minterAddress: "issuer" });
+    mint.mockImplementation(distinctGrants());
     expect(await retryFailedAwards(2)).toEqual({ sent: 2, failed: 0 });
     expect(table.map((r) => r.status)).toEqual(["sent", "sent", "failed"]);
     expect(mint).toHaveBeenCalledWith(expect.objectContaining({ amount: 7, toAddress: WALLET, memo: "Purchase @ Test Store" }));
@@ -178,7 +199,7 @@ describe("catching up the backlog", () => {
   it("skips old failures and ones that may have been broadcast", async () => {
     const { retryFailedAwards } = await import("./email-wallet.server");
     table.push(failed("old", NO_KEY, 40), failed("maybe", "broadcast failed: 502; node: timeout"));
-    mint.mockResolvedValue({ txHash: "56".repeat(32), minterAddress: "issuer" });
+    mint.mockImplementation(distinctGrants());
     expect(await retryFailedAwards()).toEqual({ sent: 0, failed: 0 });
     expect(mint).not.toHaveBeenCalled();
   });
@@ -186,7 +207,7 @@ describe("catching up the backlog", () => {
   it("two runs at once send each award only once", async () => {
     const { retryFailedAwards } = await import("./email-wallet.server");
     table.push(failed("a", NO_KEY), failed("b", NO_KEY));
-    mint.mockImplementation(async () => { await new Promise((r) => setTimeout(r, 5)); return { txHash: "78".repeat(32), minterAddress: "issuer" }; });
+    mint.mockImplementation(distinctGrants(5));
     const [x, y] = await Promise.all([retryFailedAwards(), retryFailedAwards()]);
     expect(x.sent + y.sent).toBe(2);
     expect(mint).toHaveBeenCalledTimes(2);
@@ -325,5 +346,107 @@ describe("audit POP-003: the hash written on an award is the grant's own", () =>
     mintThrough({ kind: "accepted", txid: OURS }, false);
     await awardPop(sale("inv-match"));
     expect(table.find((r) => r.source_id === "inv-match")).toMatchObject({ status: "sent", tx_hash: OURS });
+  });
+});
+
+describe("one transaction id stands on one award only", () => {
+  const T1 = "c".repeat(64);
+  const T2 = "d".repeat(64);
+  const SAME = /^grant not sent: same transaction as another award/;
+  const byId = (sourceId: string) => table.find((r) => r.source_id === sourceId)!;
+  const hashes = () => table.map((r) => r.tx_hash).filter(Boolean);
+
+  it("two awards that come out as the same transaction: the first is sent, the second is recorded as not sent", async () => {
+    const { awardPop, neverLeftServer } = await import("./email-wallet.server");
+    mint.mockResolvedValue({ txHash: T1, minterAddress: "issuer" });
+    expect((await awardPop(sale("tap-1", 1))).status).toBe("sent");
+    expect((await awardPop(sale("tap-2", 1))).status).toBe("failed");
+    expect(byId("tap-1")).toMatchObject({ status: "sent", tx_hash: T1 });
+    const second = byId("tap-2");
+    expect(second.status).toBe("failed");
+    expect(second.tx_hash ?? null).toBeNull();
+    expect(second.sent_at ?? null).toBeNull();
+    expect(String(second.error)).toMatch(SAME);
+    expect(String(second.error)).toContain(T1); // which transaction it collided with stays readable
+    expect(neverLeftServer(second.error as string)).toBe(true);
+    expect(hashes()).toEqual([T1]);
+  });
+
+  it("the catch-up sends the second award on its own transaction, once", async () => {
+    const { awardPop, retryFailedAwards } = await import("./email-wallet.server");
+    mint.mockResolvedValue({ txHash: T1, minterAddress: "issuer" });
+    await awardPop(sale("tap-1", 1));
+    await awardPop(sale("tap-2", 1));
+    mint.mockClear();
+    mint.mockResolvedValue({ txHash: T2, minterAddress: "issuer" });
+    expect(await retryFailedAwards(10)).toEqual({ sent: 1, failed: 0 });
+    expect(mint).toHaveBeenCalledTimes(1);
+    expect(mint.mock.calls[0][0]).toMatchObject({ amount: 1, toAddress: WALLET });
+    expect(byId("tap-1")).toMatchObject({ status: "sent", tx_hash: T1 });
+    expect(byId("tap-2")).toMatchObject({ status: "sent", tx_hash: T2, error: null });
+    expect(await retryFailedAwards(10)).toEqual({ sent: 0, failed: 0 }); // nothing left to send
+    expect(mint).toHaveBeenCalledTimes(1);
+  });
+
+  it("a retry that comes out as the same transaction again changes nothing and is tried once per run", async () => {
+    const { awardPop, retryFailedAwards, neverLeftServer } = await import("./email-wallet.server");
+    mint.mockResolvedValue({ txHash: T1, minterAddress: "issuer" });
+    await awardPop(sale("tap-1", 1));
+    await awardPop(sale("tap-2", 1));
+    mint.mockClear();
+    expect(await retryFailedAwards(10)).toEqual({ sent: 0, failed: 1 });
+    expect(mint).toHaveBeenCalledTimes(1);
+    const second = byId("tap-2");
+    expect(second.status).toBe("failed");
+    expect(second.tx_hash ?? null).toBeNull();
+    expect(neverLeftServer(second.error as string)).toBe(true); // still eligible on a later run
+    expect(hashes()).toEqual([T1]);
+  });
+
+  it("two awards at the same moment with the same transaction: exactly one is recorded as sent", async () => {
+    const { awardPop } = await import("./email-wallet.server");
+    mint.mockResolvedValue({ txHash: T1, minterAddress: "issuer" });
+    const results = await Promise.all([awardPop(sale("tap-a", 1)), awardPop(sale("tap-b", 1))]);
+    expect(results.map((r) => r.status).sort()).toEqual(["failed", "sent"]);
+    expect(table.filter((r) => r.status === "sent")).toHaveLength(1);
+    expect(hashes()).toEqual([T1]);
+    expect(String(table.find((r) => r.status === "failed")!.error)).toMatch(SAME);
+  });
+
+  it("a repeated claim for the second sale sends it, and a further repeat does nothing", async () => {
+    const { awardPop } = await import("./email-wallet.server");
+    mint.mockResolvedValue({ txHash: T1, minterAddress: "issuer" });
+    await awardPop(sale("tap-1", 1));
+    await awardPop(sale("tap-2", 1));
+    mint.mockClear();
+    mint.mockResolvedValue({ txHash: T2, minterAddress: "issuer" });
+    expect((await awardPop(sale("tap-2", 1))).status).toBe("sent");
+    expect((await awardPop(sale("tap-2", 1))).status).toBe("duplicate");
+    expect((await awardPop(sale("tap-1", 1))).status).toBe("duplicate");
+    expect(mint).toHaveBeenCalledTimes(1);
+    expect(hashes().sort()).toEqual([T1, T2]);
+  });
+
+  it("awards with different transactions are unaffected", async () => {
+    const { awardPop } = await import("./email-wallet.server");
+    mint.mockResolvedValueOnce({ txHash: T1, minterAddress: "issuer" }).mockResolvedValueOnce({ txHash: T2, minterAddress: "issuer" });
+    expect((await awardPop(sale("tap-1", 1))).status).toBe("sent");
+    expect((await awardPop(sale("tap-2", 1))).status).toBe("sent");
+    expect(hashes()).toEqual([T1, T2]);
+  });
+
+  it("the grant went out but the ledger could not be written: never sent again, and the id is kept in the note", async () => {
+    const { awardPop, retryFailedAwards, neverLeftServer } = await import("./email-wallet.server");
+    mint.mockResolvedValue({ txHash: T1, minterAddress: "issuer" });
+    failNextSentWrite = { code: "08006", message: "connection failure" };
+    expect((await awardPop(sale("tap-1", 1))).status).toBe("failed");
+    const row = byId("tap-1");
+    expect(row.status).toBe("failed");
+    expect(String(row.error)).toMatch(/^broadcast failed: sent as c{64} but the ledger could not be updated/);
+    expect(neverLeftServer(row.error as string)).toBe(false);
+    await retryFailedAwards(10);
+    await awardPop(sale("tap-1", 1));
+    expect(mint).toHaveBeenCalledTimes(1);
+    expect(byId("tap-1").status).toBe("failed");
   });
 });

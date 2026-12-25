@@ -86,15 +86,39 @@ export async function awardPop(opts: {
   return sendAward(award.id, walletAddress, opts.amount, opts.memo ?? opts.source);
 }
 
-/** Broadcast one recorded award and write down how it went. Never throws for a failed send. */
+/**
+ * Broadcast one recorded award and write down how it went. Never throws for a failed send.
+ *
+ * One transaction is one grant, so a transaction id may stand on one award only;
+ * the database refuses a second (unique index on tx_hash). Two awards of the same
+ * amount to the same wallet with the same memo, built on the same issuer coin, are
+ * byte-for-byte the same transaction: the node holds it once and only one grant
+ * exists. The award that reaches the ledger second is therefore recorded as not
+ * sent, and is sent again later on a fresh coin.
+ */
 async function sendAward(awardId: string, walletAddress: string, amount: number, memo: string): Promise<{ awardId: string; status: "sent" | "failed" }> {
   try {
     const result = await mintGrant({ amount, toAddress: walletAddress, memo: memo.slice(0, 60) });
-    await supabaseAdmin
+    const { error } = await supabaseAdmin
       .from("pop_awards")
       .update({ status: "sent", tx_hash: result.txHash, sent_at: new Date().toISOString(), error: null })
       .eq("id", awardId);
-    return { awardId, status: "sent" };
+    if (!error) return { awardId, status: "sent" };
+    if (error.code === UNIQUE_VIOLATION) {
+      console.error(`[awardPop] ${awardId}: transaction ${result.txHash} is already recorded for another award`);
+      await supabaseAdmin
+        .from("pop_awards")
+        .update({ status: "failed", error: `${SAME_TRANSACTION} (${result.txHash})` })
+        .eq("id", awardId);
+      return { awardId, status: "failed" };
+    }
+    // The grant went out but the ledger could not be written. Never sent again; the id is kept in the note.
+    console.error(`[awardPop] ${awardId}: sent as ${result.txHash} but not recorded`, error);
+    await supabaseAdmin
+      .from("pop_awards")
+      .update({ status: "failed", error: `${BROADCAST_STEP}: sent as ${result.txHash} but the ledger could not be updated (${String(error.message ?? "").slice(0, 200)})` })
+      .eq("id", awardId);
+    return { awardId, status: "failed" };
   } catch (e) {
     const msg = e instanceof Error ? e.message : String(e);
     console.error("[awardPop] mint failed", msg);
@@ -107,8 +131,9 @@ async function sendAward(awardId: string, walletAddress: string, amount: number,
 }
 
 /**
- * True when a recorded failure proves nothing was broadcast: the issuer key or
- * node login was missing, or the issuer had no coins to pay the fee. Only these
+ * True when a recorded failure proves no grant of its own exists: the issuer key
+ * or node login was missing, the issuer had no coins to pay the fee, or the
+ * transaction turned out to be another award's (see sendAward). Only these
  * are ever sent again. A failure at or after the broadcast step is left alone,
  * because the network may have accepted it and a second send would pay twice.
  */
@@ -119,8 +144,11 @@ export function neverLeftServer(error: string | null | undefined): boolean {
 }
 
 /** The only recorded failures that are ever sent again. The database query below is built from the same list. */
-const NOT_SENT_FAILURES = ["not configured", "issuer has no UTXOs", "insufficient TXC funds"] as const;
+const SAME_TRANSACTION = "grant not sent: same transaction as another award";
+const NOT_SENT_FAILURES = ["not configured", "issuer has no UTXOs", "insufficient TXC funds", SAME_TRANSACTION] as const;
 const BROADCAST_STEP = "broadcast failed";
+/** Postgres: a unique index refused the write. The only unique column an award's result touches is tx_hash. */
+const UNIQUE_VIOLATION = "23505";
 
 const RESEND_WINDOW_MS = 31 * 24 * 3600 * 1000;
 
