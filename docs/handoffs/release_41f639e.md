@@ -12,7 +12,7 @@
 | Dependencies | None added or changed. |
 | Database | Three migrations from the award branch: `0021`, `0022`, `0023`. None from the receiving branch. |
 | Secrets | `TSD_PARTNER_SECRET` is already set to the `cryptopop-wallet` key (owner, 2026-12-25; the live bridge accepted a signed nonce request). Nothing new. |
-| Status | **Not merged into `main`. Not deployed. No migration applied. No address registered, no deposit made, no award reset or resent.** |
+| Status | **Merged into `main` on 2026-12-25 with the owner's approval (option B below, "Merge both branches"). Not deployed. No migration applied. No address registered, no deposit made, no award reset or resent.** Because `main` now carries the three migrations, no deploy should run until the award-guard rehearsal is done. |
 
 Commits after `41f639e` on this branch change files under `docs/` only.
 
