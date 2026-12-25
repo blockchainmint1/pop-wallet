@@ -52,8 +52,8 @@ issued two invoices for what was one purchase cannot be told from the wallet's r
 
 - All five undelivered awards: not to be recovered ("early test awards… delete, and move on").
 - The developer proposed keeping the rows marked written off instead of deleting them. The auditor supported
-  that, subject to the owner's approval. **The owner has not yet replied on that one point.** If the owner
-  wants deletion instead, that is a different migration and a new submission.
+  that, subject to the owner's approval. **The owner approved it on 2026-12-25, after this handoff was first
+  published: "Keep as written off".** The reviewed commit is unchanged; it already does this.
 
 ## Responses by finding ID
 
@@ -231,7 +231,6 @@ Closed by the auditor. Unchanged.
 
 ## Unresolved checks
 
-- **Owner's confirmation** that the five are kept as written off, not deleted.
 - Not rehearsed on a copy of production, with real PostgREST or with overlapping workers. The local table was
   written from the repository's migrations; `org_id` and the table's own policies were left out. The app relies
   on PostgREST returning code `23505` and on `update … select` returning the changed rows.
