@@ -153,7 +153,14 @@
       "idx": 21,
       "version": "7",
       "when": 1798243200000,
-      "tag": "0021_pop_award_tx_unique",
+      "tag": "0021_pop_award_writeoffs",
+      "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "7",
+      "when": 1798243260000,
+      "tag": "0022_pop_award_tx_unique",
       "breakpoints": true
     }
   ]
