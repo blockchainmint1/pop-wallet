@@ -182,3 +182,41 @@ not show rotation on real rows.
 - The hourly run on the new code has not been observed yet.
 - The scratch database `award_rehearsal` is still on the server.
 - No award was reset or resent. The five stay written off.
+
+## After the combined release audit (`docs/audits/pop-wallet_41f639e.md`, Conditional approval)
+
+Run by the owner on the production server on 2026-12-25; outputs pasted to the developer.
+
+### Backup test-restore (awards table)
+
+A new scratch database `backup_check` on the same server. From
+`/root/cryptopop-before-award-guard-2026-12-25-0250.dump`, `public.pop_awards` was restored with
+`pg_restore --no-owner -n public -t pop_awards --section=pre-data --section=data`.
+
+| Check | Result |
+|---|---|
+| Restore command | Completed |
+| `TABLE DATA` entries listed in the dump (`pg_restore --list`) | 87 (a count of tables in the file; it equals the number of awards by coincidence) |
+| Restored awards | 87, all `sent` |
+| Checksum over every restored award row (`md5` of all rows as JSON, ordered by id) | `f099dd60edf07fbcbc6cde234a851ab0` |
+| Same checksum over `award_rehearsal.pop_awards_before` (copied from production before the rehearsal) | `f099dd60edf07fbcbc6cde234a851ab0` — identical |
+
+So the dump is readable, and its awards are the pre-migration awards, row for row. **Limits:** one table was
+restored, not the whole database; roles, extensions, policies and the other 86 tables were not exercised. The
+restore went into a database with no application connected to it.
+
+### Hourly recovery run
+
+Not yet evidenced. The owner ran the check but kept only its last line: the web container's log for the
+previous three hours had no `awardPop`, `pop claim retry` or `pop award settle` line. The timer listing, the
+run history and the stored HTTP answer were not captured, so whether a scheduled run happened on the new
+code is still open.
+
+### Still open
+
+- One observed hourly run (timer present, run recorded, `200 {"ok":true}`).
+- Live receiving: registration, QR and copied address, one small deposit and its TSD credit.
+- Rotation and the check-time write on a populated queue, in isolation (auditor's item 1).
+- Since this release, the owner has given Give Wallet the same issuer key on its own server. The two apps do
+  not share the mint lock. Not part of this release; noted for the shared-issuer reconciliation.
+- Scratch databases `award_rehearsal` and `backup_check` remain on the server.
