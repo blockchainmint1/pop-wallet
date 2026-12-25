@@ -79,6 +79,13 @@ const PROVIDERS: Provider[] = [
   },
 ];
 
+/**
+ * The guides offered next to the deposit address. TSD Bridge's permanent deposit
+ * addresses are published as USDC only (Base and Ethereum), so a guide that has the
+ * member send a different coin stays off the list until the bridge says it accepts it.
+ */
+const OFFERED_PROVIDERS = PROVIDERS.filter((p) => p.coin === "USDC");
+
 function openProviderApp(p: Provider) {
   if (p.appScheme) {
     // Try the native app first; if nothing opens within ~1.5s, fall back to the website.
@@ -248,7 +255,7 @@ export function BridgeTopUpSheet({ open, onOpenChange, address }: {
           <AutoTopupPanel address={address} />
           <p className="text-muted-foreground">Pick where your stablecoins are. We'll show you exactly what to tap. Your recovery phrase stays on this device.</p>
           <div className="grid grid-cols-2 gap-3">
-            {PROVIDERS.map((p) => (
+            {OFFERED_PROVIDERS.map((p) => (
               <button
                 key={p.key}
                 type="button"
@@ -275,8 +282,8 @@ export function BridgeTopUpSheet({ open, onOpenChange, address }: {
             <img src={provider.still} alt={`${provider.name} top-up illustration`} className="w-full" loading="lazy" />
           </div>
           <ol className="space-y-2">
-            <GuideStep n={1} text="Go back and tap Set up my TSD account, then approve with Honest Money." />
-            <GuideStep n={2} text={`Back here, pick ${provider.network} and ${provider.coin}, then copy the deposit address this wallet shows you.`} />
+            <GuideStep n={1} text="Go back and tap Show my deposit address." />
+            <GuideStep n={2} text={`Copy the deposit address this wallet shows you. It takes ${provider.coin} on ${provider.network}.`} />
             {provider.steps.map((s, i) => <GuideStep key={i} n={i + 3} text={s} />)}
             <GuideStep n={provider.steps.length + 3} text="Come back here. TSD usually lands in a few minutes and progress shows on this screen." />
           </ol>
