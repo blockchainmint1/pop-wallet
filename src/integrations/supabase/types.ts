@@ -1579,6 +1579,7 @@ export type Database = {
           source: string
           source_id: string | null
           status: string
+          tx_checked_at: string | null
           tx_hash: string | null
           wallet_address: string
         }
@@ -1596,6 +1597,7 @@ export type Database = {
           source: string
           source_id?: string | null
           status?: string
+          tx_checked_at?: string | null
           tx_hash?: string | null
           wallet_address: string
         }
@@ -1612,6 +1614,7 @@ export type Database = {
           source?: string
           source_id?: string | null
           status?: string
+          tx_checked_at?: string | null
           tx_hash?: string | null
           wallet_address?: string
         }

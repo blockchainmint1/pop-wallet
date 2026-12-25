@@ -148,6 +148,27 @@
       "when": 1798132260520,
       "tag": "0020_hme_link_confirmations",
       "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1798243200000,
+      "tag": "0021_pop_award_writeoffs",
+      "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "7",
+      "when": 1798243260000,
+      "tag": "0022_pop_award_tx_unique",
+      "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1798329600000,
+      "tag": "0023_pop_award_tx_checked_at",
+      "breakpoints": true
     }
   ]
 }

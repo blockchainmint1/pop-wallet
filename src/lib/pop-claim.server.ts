@@ -180,6 +180,8 @@ export async function retryDueClaims(limit = 5) {
     .lte("next_try_at", new Date().toISOString()).order("next_try_at").limit(limit);
   for (const r of data ?? []) await processClaim(r.txid).catch((e) => console.error("[pop claim]", e));
   // POP that was decided but could not be sent (issuer key or node login missing at the time).
-  const { retryFailedAwards } = await import("./email-wallet.server");
+  const { retryFailedAwards, settleReservedAwards } = await import("./email-wallet.server");
+  // Awards whose grant went out but whose entry still says pending: mark them once the node shows the grant.
+  await settleReservedAwards().catch((e) => console.error("[pop award settle]", e));
   await retryFailedAwards(limit).catch((e) => console.error("[pop award retry]", e));
 }
