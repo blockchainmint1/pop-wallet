@@ -5,10 +5,11 @@ Audit reports are published by the auditor on the `auditor/reports` branch under
 
 | Submission | Branch | Commit to review | Base | Status |
 |---|---|---|---|---|
-| [pop-wallet_8dee42d.md](pop-wallet_8dee42d.md) | `feat/tsd-receiving` | `8dee42d4723602ca39b1406e09e4727519989c2d` | `main` `61862d0` | Awaiting re-review (answers TSD-001, TSD-002) |
+| [release_41f639e.md](release_41f639e.md) | `release/tsd-receiving-and-award-guard` | `41f639e583b0f170d96126adc79dae053564599f` | `main` `61862d0` | Release handoff: `5e46067` and `8dee42d` combined, no new code. Not merged into `main` |
+| [pop-wallet_8dee42d.md](pop-wallet_8dee42d.md) | `feat/tsd-receiving` | `8dee42d4723602ca39b1406e09e4727519989c2d` | `main` `61862d0` | Conditional approval (`docs/audits/pop-wallet_8dee42d.md` on `auditor/reports`). TSD-001 and TSD-002 closed. Live registration and one small deposit to be verified after deploy |
 | [pop-wallet_f374a17.md](pop-wallet_f374a17.md) | `feat/tsd-receiving` | `f374a17ae8683ba11d5cad770107c7a242810ce9` | `main` `61862d0` | Changes requested (`docs/audits/pop-wallet_f374a17.md` on `auditor/reports`): TSD-001 and TSD-002 open; old sign-in cleanup complete |
 | [pop-wallet_dcd8943.md](pop-wallet_dcd8943.md) | `feat/tsd-receiving` | `dcd89435e5a7bdadd510eda7baab7330096b0da7` | `main` `61862d0` | Changes requested (`docs/audits/pop-wallet_dcd8943.md`): TSD-001 and TSD-002 open. Superseded by `f374a17` |
-| [pop-wallet_5e46067.md](pop-wallet_5e46067.md) | `fix/award-tx-unique` | `5e46067ec33d4ccb3a6a34cbc653ba9ef9756d10` | `main` `61862d0` | Awaiting re-review. Answers POP-006 |
+| [pop-wallet_5e46067.md](pop-wallet_5e46067.md) | `fix/award-tx-unique` | `5e46067ec33d4ccb3a6a34cbc653ba9ef9756d10` | `main` `61862d0` | Conditional approval (`docs/audits/pop-wallet_5e46067.md` on `auditor/reports`). POP-006 closed. Rehearsal on a protected copy required before production |
 | [pop-wallet_169b6b7.md](pop-wallet_169b6b7.md) | `fix/award-tx-unique` | `169b6b75f1569b4c0e7155c59926c6febaddcb22` | `main` `61862d0` | Changes requested (`docs/audits/pop-wallet_169b6b7.md` on `auditor/reports`): POP-004 and POP-005 closed; POP-006 open |
 | [pop-wallet_4e18d1c.md](pop-wallet_4e18d1c.md) | `fix/award-tx-unique` | `4e18d1cc6c3e4cdf372da92b708ef683f0a4e08b` | `main` `61862d0` | Changes requested: POP-004 and POP-005 open; REF-001 closed |
 | [pop-wallet_2545b81.md](pop-wallet_2545b81.md) | `feat/refer-live` | `2545b8139f8375564fb772a5e809019702800d7d` | `main` `31f963e` | Conditional approval (`docs/audits/pop-wallet_2545b81.md` on `auditor/reports`). REF-001 (Low) open, to be fixed separately. Merged to `main` 2026-12-25 |
