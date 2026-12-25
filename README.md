@@ -128,7 +128,7 @@ src/
 │   ├── nectarpay*.ts       Signed NectarPay proxy (stickers, QR lookup, claims)
 │   ├── pop-claim.server.ts POP reward claims and minting
 │   ├── nfc-card.server.ts  Card pocket keys and tap-to-pay
-│   └── tsd-partner*.ts     TSD bridge top-ups
+│   └── tsd-receiving*.ts   TSD bridge deposit addresses (no sign-in)
 ├── components/             UI, including wallet sheets and dialogs
 └── styles.css              Brand tokens (colors, fonts, effects)
 supabase/migrations/        Database schema history (72 migrations)
@@ -164,7 +164,7 @@ The browser only gets publishable values, which come from `.env`. Private keys a
 | TEXITcoin node and POP minting | `TXC_RPC_URL`, `TXC_RPC_USER`, `TXC_RPC_PASS`, `TXC_WIF`, `TXC_TOKEN_ID`, `TXC_TSD_TOKEN_ID` |
 | NectarPay | `NECTARPAY_KEY` (the per-partner key from NectarPay admin; `NECTARPAY_PARTNER_KEY` and `NFC_PAY_SECRET` are read only as legacy fallbacks), `NECTARPAY_REWARDS_SECRET` |
 | NFC cards | `CARD_KEY_ENC` |
-| TSD bridge | `TSD_PARTNER_SECRET` |
+| TSD bridge | `TSD_PARTNER_SECRET` (the connection key for `cryptopop-wallet` from the bridge's Authorized wallets list) |
 | Honest Money ecosystem | `HME_ECOSYSTEM` (this site's key), `HME_SITE_CODE` (this site's stable site code; `pop-wallet` if unset), `ECOSYSTEM_SITES_URL` |
 | Maps, alerts, email | `GOOGLE_MAPS_SERVER_KEY`, `TELEGRAM_API_KEY`, `AWS_SES_*` |
 

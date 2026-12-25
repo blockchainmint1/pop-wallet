@@ -72,7 +72,7 @@ export function TopUpSheet({
                 setBridgeOpen(true);
               }}
             >
-              Stablecoins (USDC or PYUSD)
+              Stablecoins (USDC)
             </Button>
 
             <p className="text-xs text-muted-foreground">
