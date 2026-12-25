@@ -35,6 +35,7 @@ import { getMyHmeAffiliate } from "@/lib/hme.functions";
 import { openHmeLogin } from "@/lib/hme";
 import { shareLink } from "@/lib/share-link";
 import { referState } from "@/lib/refer-card";
+import { POP_PAGE_DESCRIPTION, POP_PAGE_SHARE_DESCRIPTION, POP_PAGE_TITLE } from "@/lib/pop-page-meta";
 import { useGiveSelection } from "@/lib/give/use-give-selection";
 import { giveTileLine } from "@/lib/give/selection";
 import { QRCodeSVG } from "qrcode.react";
@@ -42,17 +43,10 @@ import { QRCodeSVG } from "qrcode.react";
 export const Route = createFileRoute("/leaderboard")({
   head: () => ({
     meta: [
-      { title: "My POP — CryptoPOP Rewards" },
-      {
-        name: "description",
-        content:
-          "Your POP rank, points, full point history, and the three ways to earn more: events, shopping, and referrals.",
-      },
-      { property: "og:title", content: "My POP — CryptoPOP Rewards" },
-      {
-        property: "og:description",
-        content: "Rank, points, point history, and ways to earn POP.",
-      },
+      { title: POP_PAGE_TITLE },
+      { name: "description", content: POP_PAGE_DESCRIPTION },
+      { property: "og:title", content: POP_PAGE_TITLE },
+      { property: "og:description", content: POP_PAGE_SHARE_DESCRIPTION },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
     ],

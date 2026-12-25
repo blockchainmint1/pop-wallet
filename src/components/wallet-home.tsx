@@ -81,7 +81,6 @@ const POP_ACTIVITY_CATALOG: PopActivity[] = [
   { key: "signup", label: "Joined CryptoPOP", reward: 10, description: "Welcome bonus for signing up." },
   { key: "check_in", label: "Event check-in", reward: 25, description: "Scan in at the event." },
   { key: "quiz", label: "POP quiz", reward: 10, description: "Answer an on-site quiz." },
-  { key: "referral", label: "Brought a friend", reward: 25, description: "Friend signs up using your link." },
 ];
 
 function prettySource(source: string): string {
