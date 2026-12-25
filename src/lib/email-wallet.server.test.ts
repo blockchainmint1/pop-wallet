@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 type Row = Record<string, unknown> & { id: string; status: string };
 const table: Row[] = [];
@@ -18,6 +18,8 @@ const OUTAGE = { code: "08006", message: "connection failure" };
 /** Grants that were actually sent, in order, and what the node therefore holds. */
 const broadcasts: string[] = [];
 const nodeHolds = new Set<string>();
+/** Every transaction id the node was asked about, in order. */
+const lookups: string[] = [];
 /** Runs at the instant a grant is sent (after its id was handed over), so a test can look at or disturb that moment. */
 let atSend: ((txid: string) => void) | null = null;
 const copy = (rows: Row[]) => rows.map((r) => ({ ...r }));
@@ -34,9 +36,23 @@ function query() {
   let patch: Record<string, unknown> | null = null;
   let inserted: { data: unknown; error: unknown } | null = null;
   let max = Infinity;
+  let countOnly = false;
+  const orders: { k: string; ascending: boolean; nullsFirst: boolean }[] = [];
   let writeError: { code: string; message: string } | null = null;
+  // Ordering as the database does it: ascending puts empty values last unless asked for first.
+  const inOrder = (a: Row, b: Row) => {
+    for (const o of orders) {
+      const x = a[o.k] ?? null, y = b[o.k] ?? null;
+      if (x === y) continue;
+      if (x === null) return o.nullsFirst ? -1 : 1;
+      if (y === null) return o.nullsFirst ? 1 : -1;
+      return (String(x) < String(y) ? -1 : 1) * (o.ascending ? 1 : -1);
+    }
+    return 0;
+  };
   const run = () => {
-    const rows = table.filter((r) => filters.every((f) => f(r))).slice(0, max);
+    const matching = table.filter((r) => filters.every((f) => f(r)));
+    const rows = (orders.length ? [...matching].sort(inOrder) : matching).slice(0, max);
     if (patch) {
       const fault = faults.shift() ?? null;
       if (fault === "crash") throw new Error("process died");
@@ -66,7 +82,7 @@ function query() {
       return q;
     },
     update(v: Record<string, unknown>) { patch = v; return q; },
-    select() { return q; },
+    select(_cols?: string, opts?: { count?: string; head?: boolean }) { if (opts?.head) countOnly = true; return q; },
     eq(k: string, v: unknown) { filters.push((r) => r[k] === v); return q; },
     is(k: string, v: null) { filters.push((r) => (r[k] ?? null) === v); return q; },
     gte(k: string, v: string) { filters.push((r) => String(r[k]) >= v); return q; },
@@ -81,7 +97,11 @@ function query() {
       filters.push((r) => !like(r[k], pattern as string));
       return q;
     },
-    order() { return q; },
+    order(k: string, opts?: { ascending?: boolean; nullsFirst?: boolean }) {
+      const ascending = opts?.ascending ?? true;
+      orders.push({ k, ascending, nullsFirst: opts?.nullsFirst ?? !ascending });
+      return q;
+    },
     limit(n: number) { max = n; return q; },
     single: async () => inserted ?? { data: copy(run())[0] ?? null, error: null },
     // Rows are handed out as copies, as a real database does: a reader keeps what it read.
@@ -92,9 +112,10 @@ function query() {
       if (hold) await hold();
       return { data, error: null };
     },
-    then(resolve: (v: { data: Row[]; error: { code: string; message: string } | null }) => void, reject: (e: unknown) => void) {
+    then(resolve: (v: { data: Row[] | null; count?: number; error: { code: string; message: string } | null }) => void, reject: (e: unknown) => void) {
       let data: Row[];
       try { data = copy(run()); } catch (e) { reject(e); return; }
+      if (countOnly) { resolve({ data: null, count: data.length, error: null }); return; }
       const hold = patch ? null : afterRead;
       if (hold) { afterRead = null; void hold().then(() => resolve({ data, error: writeError })); }
       else resolve({ data, error: writeError });
@@ -122,7 +143,7 @@ vi.mock("./txc.server", () => ({
     nodeHolds.add(planned.txHash);
     return planned;
   },
-  grantIsKnown: async (txid: string) => nodeHolds.has(txid),
+  grantIsKnown: async (txid: string) => { lookups.push(txid); return nodeHolds.has(txid); },
 }));
 
 const WALLET = "TnrA8dWd4eYZekRVHXZjmwMznEDsVGdpsg";
@@ -143,6 +164,7 @@ beforeEach(() => {
   unreadable = 0;
   broadcasts.length = 0;
   nodeHolds.clear();
+  lookups.length = 0;
   atSend = null;
   table.length = 0;
   mint.mockReset();
@@ -553,12 +575,12 @@ describe("audit POP-005: every change to an award is confirmed, and the grant's 
     unreadable = 0;
     mint.mockClear();
     // The node does not show it: nothing is changed and nothing is sent, on every run.
-    expect(await settleReservedAwards()).toEqual({ settled: 0, unresolved: 1 });
+    expect(await settleReservedAwards()).toEqual({ settled: 0, unresolved: 1, waiting: 1 });
     expect(await retryFailedAwards(10)).toEqual({ sent: 0, failed: 0 });
     expect(byId("inv-1")).toMatchObject({ status: "pending", tx_hash: T });
     // It turns out the node did take it: the award is marked sent under that id.
     nodeHolds.add(T);
-    expect(await settleReservedAwards()).toEqual({ settled: 1, unresolved: 0 });
+    expect(await settleReservedAwards()).toEqual({ settled: 1, unresolved: 0, waiting: 0 });
     expect(byId("inv-1")).toMatchObject({ status: "sent", tx_hash: T, error: null });
     expect(mint).not.toHaveBeenCalled();
   });
@@ -613,7 +635,7 @@ describe("audit POP-005: every change to an award is confirmed, and the grant's 
     expect(byId("inv-1").tx_hash ?? null).toBeNull();
     expect(unresolved()).toHaveLength(1);
     unreadable = 0;
-    expect(await settleReservedAwards()).toEqual({ settled: 0, unresolved: 0 }); // no id, so nothing to settle
+    expect(await settleReservedAwards()).toEqual({ settled: 0, unresolved: 0, waiting: 0 }); // no id, so nothing to settle
   });
 
   it("a write that names no row is not believed: an award that is no longer pending is not sent and not overwritten", async () => {
@@ -651,8 +673,8 @@ describe("audit POP-005: every change to an award is confirmed, and the grant's 
     grant(T_NEXT);
     expect((await awardPop(sale("inv-1"))).status).toBe("duplicate"); // the store reports the sale again
     expect(await retryFailedAwards(10)).toEqual({ sent: 0, failed: 0 });
-    expect(await settleReservedAwards()).toEqual({ settled: 1, unresolved: 0 });
-    expect(await settleReservedAwards()).toEqual({ settled: 0, unresolved: 0 });
+    expect(await settleReservedAwards()).toEqual({ settled: 1, unresolved: 0, waiting: 0 });
+    expect(await settleReservedAwards()).toEqual({ settled: 0, unresolved: 0, waiting: 0 });
     expect(byId("inv-1")).toMatchObject({ status: "sent", tx_hash: T, error: null });
     expect(mint).toHaveBeenCalledTimes(1);
     expect(broadcasts).toEqual([T]);
@@ -667,7 +689,7 @@ describe("audit POP-005: every change to an award is confirmed, and the grant's 
     // What a real stop leaves: pending, with the id. (The stand-in's catch may have recorded a failure; put it as a dead process leaves it.)
     Object.assign(byId("inv-1"), { status: "pending", error: null, tx_hash: T });
     grant(T_NEXT);
-    expect(await settleReservedAwards()).toEqual({ settled: 0, unresolved: 1 });
+    expect(await settleReservedAwards()).toEqual({ settled: 0, unresolved: 1, waiting: 1 });
     expect(await retryFailedAwards(10)).toEqual({ sent: 0, failed: 0 });
     expect((await awardPop(sale("inv-1"))).status).toBe("duplicate");
     expect(byId("inv-1")).toMatchObject({ status: "pending", tx_hash: T });
@@ -681,7 +703,7 @@ describe("audit POP-005: every change to an award is confirmed, and the grant's 
     nodeHolds.add(T);
     // Between reading the list and writing, someone records a different outcome.
     afterRead = async () => { Object.assign(table[0], { status: "failed", error: "held for review: by hand" }); };
-    expect(await settleReservedAwards()).toEqual({ settled: 0, unresolved: 1 });
+    expect(await settleReservedAwards()).toEqual({ settled: 0, unresolved: 1, waiting: 0 });
     expect(table[0]).toMatchObject({ status: "failed", error: "held for review: by hand", tx_hash: T });
   });
 
@@ -709,5 +731,202 @@ describe("audit POP-005: every change to an award is confirmed, and the grant's 
     await awardPop(sale("inv-2"));
     expect(byId("inv-2")).toMatchObject({ status: "failed", tx_hash: T_NEXT });
     expect(neverLeftServer(byId("inv-2").error as string)).toBe(false);
+  });
+});
+
+/**
+ * Audit finding POP-006 (report for 169b6b7): the hourly check looked at the oldest 20
+ * waiting awards every time, so when those stayed unknown the ones behind them were
+ * never looked at. Each run now takes the least recently checked, and the time of
+ * every check is kept on the award, in the database.
+ */
+describe("audit POP-006: awards that stay unknown do not hold up the ones behind them", () => {
+  const tx = (n: number) => `${"c".repeat(60)}${n.toString(16).padStart(4, "0")}`;
+  /** `count` awards, pending with a saved id; `at(i)` gives each one's created_at. */
+  const waiting = (count: number, at: (i: number) => string = (i) => new Date(Date.UTC(2026, 11, 1, 0, 0, i)).toISOString()) => {
+    for (let i = 0; i < count; i++) {
+      table.push({ id: `w${String(i).padStart(3, "0")}`, status: "pending", tx_hash: tx(i), error: null, source: "nectarpay", source_id: `inv-${i}`, wallet_address: WALLET, amount: 1, created_at: at(i) });
+    }
+  };
+  const statusOf = (i: number) => table.find((r) => r.tx_hash === tx(i) || r.id === `w${String(i).padStart(3, "0")}`)!.status;
+  const pendingIds = () => table.filter((r) => r.status === "pending").map((r) => r.id);
+  // The job runs hourly. Each call below is one run, an hour after the one before; `together` is two workers in the same instant.
+  let clock = Date.UTC(2026, 11, 25, 0, 0, 0);
+  type Settle = (limit?: number) => Promise<{ settled: number; unresolved: number; waiting: number }>;
+  const hourly = (settle: Settle, limit?: number) => { clock += 3_600_000; vi.setSystemTime(clock); return settle(limit); };
+  const together = (settle: Settle) => { clock += 3_600_000; vi.setSystemTime(clock); return Promise.all([settle(), settle()]); };
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    mint.mockImplementation(async () => { throw new Error("settling must never build or send a grant"); });
+  });
+  afterEach(() => { vi.useRealTimers(); });
+
+  it("the audit's case: 21 waiting, only the last one known to the node, is settled on the second run", async () => {
+    const { settleReservedAwards } = await import("./email-wallet.server");
+    waiting(21);
+    nodeHolds.add(tx(20));
+    expect(await hourly(settleReservedAwards)).toEqual({ settled: 0, unresolved: 20, waiting: 21 });
+    expect(statusOf(20)).toBe("pending");
+    expect(await hourly(settleReservedAwards)).toEqual({ settled: 1, unresolved: 19, waiting: 20 });
+    expect(table[20]).toMatchObject({ status: "sent", tx_hash: tx(20) });
+    expect(table[20].sent_at).toBeTruthy();
+    // The twenty earlier ones are still there to follow up: pending, each with its id, each logged.
+    expect(pendingIds()).toHaveLength(20);
+    for (let i = 0; i < 20; i++) expect(table[i]).toMatchObject({ status: "pending", tx_hash: tx(i) });
+    const logged = vi.mocked(console.error).mock.calls.map((c) => String(c[0]));
+    for (let i = 0; i < 20; i++) expect(logged.some((l) => l.includes("UNRESOLVED") && l.includes(tx(i)))).toBe(true);
+    expect(logged.some((l) => l.includes("20 award(s) are pending with a saved transaction id"))).toBe(true);
+    expect(mint).not.toHaveBeenCalled();
+    expect(broadcasts).toEqual([]);
+  });
+
+  it("works through several batches: every award is looked at once before any is looked at twice", async () => {
+    const { settleReservedAwards } = await import("./email-wallet.server");
+    waiting(65);
+    for (const known of [24, 43, 64]) nodeHolds.add(tx(known));
+    const perRun: number[] = [];
+    for (let run = 0; run < 4; run++) {
+      const before = lookups.length;
+      await hourly(settleReservedAwards);
+      perRun.push(lookups.length - before);
+    }
+    expect(perRun).toEqual([20, 20, 20, 20]); // never more than the limit in one run
+    // The first 65 looks are 65 different awards; only then does the fourth run start on the earliest again.
+    expect(new Set(lookups.slice(0, 65)).size).toBe(65);
+    expect(lookups.slice(65)).toEqual(lookups.slice(0, 15));
+    for (const known of [24, 43, 64]) expect(statusOf(known)).toBe("sent");
+    expect(pendingIds()).toHaveLength(62);
+    expect(mint).not.toHaveBeenCalled();
+    expect(broadcasts).toEqual([]);
+  });
+
+  it("keeps going round: a grant the node shows later is found within ceil(N / limit) runs", async () => {
+    const { settleReservedAwards } = await import("./email-wallet.server");
+    waiting(45);
+    for (let run = 0; run < 3; run++) await hourly(settleReservedAwards); // everything looked at once, nothing known
+    expect(pendingIds()).toHaveLength(45);
+    // Wherever an award sits in the line, it is looked at again within ceil(45 / 20) = 3 runs.
+    for (const late of [2, 17, 31, 44]) {
+      nodeHolds.add(tx(late));
+      let runs = 0;
+      while (statusOf(late) !== "sent" && runs < 10) { await hourly(settleReservedAwards); runs++; }
+      expect(statusOf(late)).toBe("sent");
+      expect(runs).toBeLessThanOrEqual(3);
+    }
+    expect(pendingIds()).toHaveLength(41);
+    expect(broadcasts).toEqual([]);
+  });
+
+  it("works when every award has the same timestamp", async () => {
+    const { settleReservedAwards } = await import("./email-wallet.server");
+    waiting(45, () => "2026-12-01T00:00:00.000Z");
+    nodeHolds.add(tx(44));
+    await hourly(settleReservedAwards); await hourly(settleReservedAwards); await hourly(settleReservedAwards);
+    expect(new Set(lookups.slice(0, 45)).size).toBe(45);
+    expect(statusOf(44)).toBe("sent");
+  });
+
+  it("respects a smaller limit, and reports how many are still waiting", async () => {
+    const { settleReservedAwards } = await import("./email-wallet.server");
+    waiting(7);
+    nodeHolds.add(tx(6));
+    expect(await hourly(settleReservedAwards, 3)).toEqual({ settled: 0, unresolved: 3, waiting: 7 });
+    expect(await hourly(settleReservedAwards, 3)).toEqual({ settled: 0, unresolved: 3, waiting: 7 });
+    expect(await hourly(settleReservedAwards, 3)).toEqual({ settled: 1, unresolved: 2, waiting: 6 });
+    expect(lookups.slice(0, 7)).toEqual([0, 1, 2, 3, 4, 5, 6].map(tx));
+  });
+
+  it("two runs at the same moment: nothing is recorded twice or wrongly, and the backlog still drains", async () => {
+    const { settleReservedAwards } = await import("./email-wallet.server");
+    waiting(50);
+    for (const known of [5, 30, 49]) nodeHolds.add(tx(known));
+    const [a, b] = await together(settleReservedAwards);
+    expect(a.settled + b.settled).toBeGreaterThanOrEqual(1);
+    expect(statusOf(5)).toBe("sent");
+    for (let run = 0; run < 3; run++) await together(settleReservedAwards);
+    for (const known of [5, 30, 49]) expect(table.find((r) => r.tx_hash === tx(known))).toMatchObject({ status: "sent", tx_hash: tx(known) });
+    expect(pendingIds()).toHaveLength(47);
+    expect(new Set(lookups).size).toBe(50);
+    // Only the three the node holds were ever marked; each still carries its own id.
+    expect(table.filter((r) => r.status === "sent").map((r) => r.tx_hash).sort()).toEqual([5, 30, 49].map(tx).sort());
+    expect(new Set(table.map((r) => r.tx_hash)).size).toBe(50);
+    expect(mint).not.toHaveBeenCalled();
+    expect(broadcasts).toEqual([]);
+  });
+
+  it("carries on where it was after a restart: the order is kept in the database, not in memory", async () => {
+    waiting(41);
+    nodeHolds.add(tx(40));
+    let mod = await import("./email-wallet.server");
+    await hourly(mod.settleReservedAwards);
+    vi.resetModules(); // the server process starts again; only the table remains
+    mod = await import("./email-wallet.server");
+    await hourly(mod.settleReservedAwards);
+    vi.resetModules();
+    mod = await import("./email-wallet.server");
+    expect((await hourly(mod.settleReservedAwards)).settled).toBe(1);
+    expect(statusOf(40)).toBe("sent");
+    // Across the two restarts, the first 41 looks were 41 different awards.
+    expect(new Set(lookups.slice(0, 41)).size).toBe(41);
+  });
+
+  it("writes the check time only on an award that is still pending with that id", async () => {
+    const { settleReservedAwards } = await import("./email-wallet.server");
+    waiting(2);
+    // Between reading the list and writing, a person records an outcome on the first one.
+    afterRead = async () => { Object.assign(table[0], { status: "failed", error: "held for review: by hand" }); };
+    await hourly(settleReservedAwards);
+    expect(table[0]).toMatchObject({ status: "failed", error: "held for review: by hand", tx_hash: tx(0) });
+    expect(table[0].tx_checked_at).toBeUndefined();
+    expect(table[1]).toMatchObject({ status: "pending", tx_hash: tx(1) });
+    expect(typeof table[1].tx_checked_at).toBe("string");
+  });
+
+  it("changes nothing but the check time on an award it could not resolve", async () => {
+    const { settleReservedAwards } = await import("./email-wallet.server");
+    waiting(3);
+    const before = table.map((r) => ({ ...r }));
+    await hourly(settleReservedAwards);
+    table.forEach((r, i) => {
+      const { tx_checked_at, ...rest } = r;
+      expect(rest).toEqual(before[i]);
+      expect(typeof tx_checked_at).toBe("string");
+    });
+  });
+
+  it("when the check time cannot be saved, says so, still settles what the node shows, and sends nothing", async () => {
+    const { settleReservedAwards } = await import("./email-wallet.server");
+    waiting(3);
+    nodeHolds.add(tx(2));
+    faults.push("error", "error"); // the two check-time writes are refused
+    expect(await hourly(settleReservedAwards)).toEqual({ settled: 1, unresolved: 2, waiting: 2 });
+    expect(statusOf(2)).toBe("sent");
+    expect(table[0].tx_checked_at).toBeUndefined();
+    const logged = vi.mocked(console.error).mock.calls.map((c) => String(c[0]));
+    expect(logged.filter((l) => l.includes("Its check time could not be saved")).length).toBe(2);
+    expect(broadcasts).toEqual([]);
+  });
+
+  it("never looks at awards with no saved id, awards already sent, or the written-off ones", async () => {
+    const { settleReservedAwards } = await import("./email-wallet.server");
+    table.push(
+      { id: "n1", status: "pending", tx_hash: null, error: null, source: "nectarpay", source_id: "a", wallet_address: WALLET, amount: 1, created_at: "2026-12-01T00:00:00.000Z" },
+      { id: "s1", status: "sent", tx_hash: tx(900), error: null, source: "nectarpay", source_id: "b", wallet_address: WALLET, amount: 1, created_at: "2026-12-01T00:00:01.000Z" },
+      { id: "f1", status: "failed", tx_hash: null, error: "broadcast failed: recorded transaction abc is not on chain; written off by the owner 2026-12-25, not to be resent", source: "event_signup", source_id: "c", wallet_address: WALLET, amount: 10, created_at: "2026-06-01T00:00:00.000Z" },
+    );
+    const before = table.map((r) => ({ ...r }));
+    expect(await hourly(settleReservedAwards)).toEqual({ settled: 0, unresolved: 0, waiting: 0 });
+    expect(lookups).toEqual([]);
+    expect(table).toEqual(before);
+  });
+
+  it("the hourly job runs the check and builds no grant for a waiting award", async () => {
+    const { settleReservedAwards, retryFailedAwards } = await import("./email-wallet.server");
+    waiting(25);
+    nodeHolds.add(tx(24));
+    for (let hour = 0; hour < 2; hour++) { await hourly(settleReservedAwards); await retryFailedAwards(5); }
+    expect(statusOf(24)).toBe("sent");
+    expect(mint).not.toHaveBeenCalled();
+    expect(broadcasts).toEqual([]);
   });
 });

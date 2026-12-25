@@ -93,7 +93,7 @@ class SameTransaction extends Error {
   }
 }
 
-type AwardPatch = { status?: "sent" | "failed"; tx_hash?: string | null; error?: string | null; sent_at?: string };
+type AwardPatch = { status?: "sent" | "failed"; tx_hash?: string | null; error?: string | null; sent_at?: string; tx_checked_at?: string };
 type AwardState = { id: string; status: string; tx_hash: string | null; error: string | null; source: string; source_id: string | null };
 
 /** The award as the ledger has it now, or null when it cannot be read. */
@@ -234,35 +234,58 @@ async function recordSameTransaction(awardId: string, txid: string, saved: strin
  * Finish awards whose grant was sent but whose ledger entry still says pending:
  * the award carries the id saved before sending, and the node is asked whether
  * it holds that transaction. If it does, the award is marked sent. If it does
- * not, nothing is changed and nothing is sent; it is logged for a person to
- * look at on every run until resolved.
+ * not, nothing about the award's outcome is changed and nothing is sent; it stays
+ * pending with its id, and is logged for a person to look at each time it is checked.
+ *
+ * Each run looks at no more than `limit` awards, least recently checked first
+ * (never-checked ones before all others). Every award looked at and left
+ * unresolved has the time written to `tx_checked_at`, which moves it behind all
+ * the others. So awards that stay unknown cannot hold the front of the line: with
+ * N waiting, each is looked at again within ceil(N / limit) runs (audit POP-006).
+ * The order is kept in the database, so it survives a restart, and two runs at
+ * once at worst look at the same awards twice.
  *
  * Marking is conditional on the award still being pending with that same id, so
- * a result recorded in the meantime is never overwritten.
+ * a result recorded in the meantime is never overwritten. This function never
+ * builds or sends a grant.
  */
-export async function settleReservedAwards(limit = 20): Promise<{ settled: number; unresolved: number }> {
+export async function settleReservedAwards(limit = 20): Promise<{ settled: number; unresolved: number; waiting: number }> {
   const { data, error } = await supabaseAdmin
     .from("pop_awards")
-    .select("id, tx_hash, created_at")
+    .select("id, tx_hash")
     .eq("status", "pending")
     .not("tx_hash", "is", null)
-    .order("created_at")
+    .order("tx_checked_at", { ascending: true, nullsFirst: true })
+    .order("created_at", { ascending: true })
+    .order("id", { ascending: true })
     .limit(limit);
   if (error) {
     console.error("[awardPop] could not read reserved awards", error);
-    return { settled: 0, unresolved: 0 };
+    return { settled: 0, unresolved: 0, waiting: 0 };
   }
   let settled = 0, unresolved = 0;
+  // One time for the whole run: everything this run looks at takes the same place in line, behind
+  // everything looked at by an earlier run. (Two runs in the same millisecond share a place.)
+  const checkedAt = new Date().toISOString();
   for (const row of (data ?? []) as { id: string; tx_hash: string }[]) {
     const tx = row.tx_hash;
     if (await grantIsKnown(tx)) {
-      const r = await changePendingAward(row.id, tx, { status: "sent", sent_at: new Date().toISOString(), error: null }, (now) => now.status === "sent" && now.tx_hash === tx);
+      const r = await changePendingAward(row.id, tx, { status: "sent", sent_at: new Date().toISOString(), error: null, tx_checked_at: checkedAt }, (now) => now.status === "sent" && now.tx_hash === tx);
       if (r.ok) { settled++; continue; }
     }
     unresolved++;
-    console.error(`[awardPop] UNRESOLVED ${row.id}: pending with saved id ${tx}, which the node does not show (or the ledger could not be updated). Not sent again automatically.`);
+    // Still pending with the same id: note when it was looked at, which is what moves it to the back.
+    const stamp = await supabaseAdmin.from("pop_awards").update({ tx_checked_at: checkedAt })
+      .eq("id", row.id).eq("status", "pending").eq("tx_hash", tx).select("id");
+    const stamped = !stamp.error && (stamp.data?.length ?? 0) === 1;
+    console.error(`[awardPop] UNRESOLVED ${row.id}: pending with saved id ${tx}, which the node does not show (or the ledger could not be updated). Not sent again automatically.${stamped ? "" : " Its check time could not be saved, so it keeps its place in line."}`);
   }
-  return { settled, unresolved };
+  // How many are still waiting in all, so a backlog longer than one run is visible in the log.
+  const left = await supabaseAdmin.from("pop_awards").select("id", { count: "exact", head: true })
+    .eq("status", "pending").not("tx_hash", "is", null);
+  const waiting = left.error ? unresolved : (left.count ?? unresolved);
+  if (waiting > 0) console.error(`[awardPop] ${waiting} award(s) are pending with a saved transaction id the node has not shown. This run looked at ${settled + unresolved} (limit ${limit}); the rest are next in line.`);
+  return { settled, unresolved, waiting };
 }
 
 /**

@@ -11,6 +11,7 @@ const usable = /\/award_test[^/]*$/.test(URL_);
 const file = (name: string) => readFileSync(new URL(`../../drizzle/migrations/${name}`, import.meta.url), "utf8");
 const WRITEOFFS = file("0021_pop_award_writeoffs.sql");
 const UNIQUE = file("0022_pop_award_tx_unique.sql");
+const CHECKED = file("0023_pop_award_tx_checked_at.sql");
 
 type Approved = { id: string; action: "absent" | "duplicate" | "keep"; tx_hash: string; wallet_address: string; amount: number; source: string; source_id: string | null };
 /** The approved set is read from the migration itself, so the test always exercises the rows the file names. */
@@ -47,7 +48,7 @@ const TABLE = `
 const GOOD = "0cff9081db1695d56da59fa2435f9f18b52df0fd9db53b2f5f2cd5df68282241";
 const OTHER = "ab".repeat(32);
 
-describe.skipIf(!usable)("migrations 0021 and 0022 on a real Postgres", () => {
+describe.skipIf(!usable)("migrations 0021, 0022 and 0023 on a real Postgres", () => {
   const sql = usable ? postgres(URL_, { max: 4, onnotice: () => {} }) : (null as unknown as ReturnType<typeof postgres>);
   afterAll(async () => { if (usable) await sql.end(); });
 
@@ -316,6 +317,69 @@ describe.skipIf(!usable)("migrations 0021 and 0022 on a real Postgres", () => {
       expect(results.map((r) => r.status).sort()).toEqual(["fulfilled", "rejected"]);
       expect((results.find((r) => r.status === "rejected") as PromiseRejectedResult).reason).toMatchObject({ code: "23505" });
       expect(await sql`select source_id from public.pop_awards where tx_hash = ${OTHER}`).toHaveLength(1);
+    });
+  });
+
+  describe("0023, after both files (audit POP-006)", () => {
+    beforeEach(async () => { await apply(WRITEOFFS); await apply(UNIQUE); });
+    const withoutNewColumn = (rows: Awaited<ReturnType<typeof awards>>) => rows.map(({ tx_checked_at: _t, ...rest }) => rest);
+    /** The order the hourly check asks for: never checked first, then least recently checked, then oldest, then by id. */
+    const queue = (limit: number) => sql`
+      select source_id from public.pop_awards where status = 'pending' and tx_hash is not null
+      order by tx_checked_at asc nulls first, created_at asc, id asc limit ${limit}`.then((rows) => rows.map((r) => r.source_id));
+    const waiting = (sourceId: string, at: string, checked: string | null = null) =>
+      add({ status: "pending", tx: sourceId.padEnd(64, "0"), at, sourceId }).then(() =>
+        checked ? sql`update public.pop_awards set tx_checked_at = ${checked} where source_id = ${sourceId}` : null);
+
+    it("adds one empty column and one index, and changes no award", async () => {
+      const before = await awards();
+      await apply(CHECKED);
+      const after = await awards();
+      expect(withoutNewColumn(after)).toEqual(before);
+      expect(after.every((r) => r.tx_checked_at === null)).toBe(true);
+      expect(await sql`select data_type, is_nullable, column_default from information_schema.columns where table_name = 'pop_awards' and column_name = 'tx_checked_at'`)
+        .toEqual([{ data_type: "timestamp with time zone", is_nullable: "YES", column_default: null }]);
+      expect(await sql`select 1 from pg_indexes where indexname = 'pop_awards_settle_queue'`).toHaveLength(1);
+      // The write-off archive and the unique index from the earlier files are as they were.
+      expect(await sql`select count(*)::int as n from public.pop_award_writeoffs`).toEqual([{ n: 5 }]);
+      expect(await indexExists()).toBe(true);
+    });
+
+    it("a second run changes nothing and keeps check times already written", async () => {
+      await apply(CHECKED);
+      await waiting("kept", "2026-12-25T01:00:00Z", "2026-12-25T02:00:00Z");
+      const before = await awards();
+      await apply(CHECKED);
+      expect(await awards()).toEqual(before);
+    });
+
+    it("the hourly order on a real database: never checked first, then least recently checked, ties by age then id", async () => {
+      await apply(CHECKED);
+      await waiting("old-checked-late", "2026-12-01T00:00:00Z", "2026-12-25T05:00:00Z");
+      await waiting("old-checked-early", "2026-12-02T00:00:00Z", "2026-12-25T03:00:00Z");
+      await waiting("new-never", "2026-12-20T00:00:00Z");
+      await waiting("older-never", "2026-12-10T00:00:00Z");
+      await waiting("tie-b", "2026-12-03T00:00:00Z", "2026-12-25T04:00:00Z");
+      await waiting("tie-a", "2026-12-03T00:00:00Z", "2026-12-25T04:00:00Z");
+      const tieOrder = (await sql`select source_id from public.pop_awards where source_id in ('tie-a', 'tie-b') order by id`).map((r) => r.source_id);
+      expect(await queue(20)).toEqual(["older-never", "new-never", "old-checked-early", ...tieOrder, "old-checked-late"]);
+      expect(await queue(2)).toEqual(["older-never", "new-never"]);
+      // Checking the first two moves them behind everything else; the next two come up.
+      await sql`update public.pop_awards set tx_checked_at = '2026-12-25T06:00:00Z' where source_id in ('older-never', 'new-never')`;
+      expect(await queue(2)).toEqual(["old-checked-early", tieOrder[0]]);
+      // Awards with no saved id, sent awards and the written-off ones are never in the line.
+      const inLine = await queue(100);
+      expect(inLine).toHaveLength(6);
+    });
+
+    it("the award code's own writes work with the column: mark sent with a check time, and stamp only a pending award with that id", async () => {
+      await apply(CHECKED);
+      await waiting("w1", "2026-12-25T01:00:00Z");
+      const tx = "w1".padEnd(64, "0");
+      expect(await sql`update public.pop_awards set tx_checked_at = now() where source_id = 'w1' and status = 'pending' and tx_hash = ${"f".repeat(64)} returning id`).toHaveLength(0);
+      expect(await sql`update public.pop_awards set tx_checked_at = now() where source_id = 'w1' and status = 'pending' and tx_hash = ${tx} returning id`).toHaveLength(1);
+      expect(await sql`update public.pop_awards set status = 'sent', sent_at = now(), error = null, tx_checked_at = now() where source_id = 'w1' and status = 'pending' and tx_hash = ${tx} returning id`).toHaveLength(1);
+      expect(await sql`update public.pop_awards set tx_checked_at = now() where source_id = 'w1' and status = 'pending' and tx_hash = ${tx} returning id`).toHaveLength(0);
     });
   });
 });
