@@ -5,6 +5,7 @@ Audit reports are published by the auditor on the `auditor/reports` branch under
 
 | Submission | Branch | Commit to review | Base | Status |
 |---|---|---|---|---|
+| [pop-wallet_4e18d1c.md](pop-wallet_4e18d1c.md) | `fix/award-tx-unique` | `4e18d1cc6c3e4cdf372da92b708ef683f0a4e08b` | `main` `61862d0` | Awaiting review. REF-001; one transaction id per award (migration 0021); award reconciliation |
 | [pop-wallet_2545b81.md](pop-wallet_2545b81.md) | `feat/refer-live` | `2545b8139f8375564fb772a5e809019702800d7d` | `main` `31f963e` | Conditional approval (`docs/audits/pop-wallet_2545b81.md` on `auditor/reports`). REF-001 (Low) open, to be fixed separately. Merged to `main` 2026-12-25 |
 | [pop-wallet_7afe7ab.md](pop-wallet_7afe7ab.md) | `fix/pop-grant-broadcast` | `7afe7ab4fa43a75f3f36bcf532e9f436008298c9` | `main` `5bf9d56` | Conditional approval (`docs/audits/pop-wallet_7afe7ab.md` on `auditor/reports`). POP-003 and GIVE-003 closed. Cached Give policy accepted by the owner; rollout conditions open; missing 1 POP on hold |
 | [pop-wallet_461b7f5.md](pop-wallet_461b7f5.md) | `fix/pop-grant-broadcast` | `461b7f59431f6efb1c9e4116ec049d75b6093ab4` | `main` `5bf9d56` | Changes requested: POP-003 and GIVE-003 open |
