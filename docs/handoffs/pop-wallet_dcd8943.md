@@ -9,7 +9,7 @@
 | Change against base | https://github.com/blockchainmint1/pop-wallet/compare/61862d0db83a3a529f18f11ae1053d79694e0f43...dcd89435e5a7bdadd510eda7baab7330096b0da7 — 9 files, +900 / −88 |
 | Dependencies | None added or changed. No migrations. |
 | Secrets and settings | `TSD_PARTNER_SECRET` on the wallet server changes meaning: it is now the connection key for `cryptopop-wallet` from the bridge's "Authorized wallets" list (set by the owner on 2026-12-25). No new secret name. |
-| Status | Not merged, not deployed. |
+| Status | **Superseded before review by `f374a17` (`pop-wallet_f374a17.md`)**, which is this commit plus removal of the old sign-in setup. Not merged, not deployed. |
 | Independent of | `fix/award-tx-unique` (`169b6b7`, awaiting re-review). The two branches touch no file in common. |
 
 Commits after `dcd8943` on this branch change files under `docs/` only. One implementation commit. No open
