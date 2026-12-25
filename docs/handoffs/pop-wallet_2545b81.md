@@ -76,3 +76,18 @@ Reported by the owner, with the developer's read of the public explorer:
 withdrawn. It is not yet reconciled: which award row carries this hash, whether any row still carries
 `764d70d0f5ef79ff4e72d56293462795a2b846eabc0cf1d547c082b9fea8f33e`, and the wallet's token balance have not
 been read. No further resend is proposed.
+
+## After the review (added 2026-12-25; the reviewed commit is unchanged)
+
+Audit verdict on `2545b81`: **Conditional approval**, report `docs/audits/pop-wallet_2545b81.md` on
+`auditor/reports` at `b375091997eaeecf0519a7061052b2baba97b4ba`. One finding, REF-001 (Low): the POP page's
+description still lists referrals as a way to earn POP. Accepted; to be fixed in a separate audited change
+before public promotion, as the auditor recommended. The owner forwarded the auditor's instruction to merge
+this commit on 2026-12-25.
+
+Telegram linking, open in earlier handoffs: resolved on 2026-12-25. The bot's registered webhook still pointed
+at the retired hosting address; the owner re-registered it for `app.cryptopop.org` and the link succeeded.
+No code change was involved.
+
+One genuine referral through Honest Money has not been verified. No award was reset or resent.
+
