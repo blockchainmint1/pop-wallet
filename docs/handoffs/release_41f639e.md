@@ -155,7 +155,7 @@ real award rows. It is not the fuller staging rehearsal the report for `5e46067`
 
 | Step | Result |
 |---|---|
-| Stop the app and take a `pg_dump` backup (developer's step 1) | **Not confirmed to the developer**: the owner did not paste this step's output |
+| Stop the app and take a `pg_dump` backup (developer's step 1) | Backup file confirmed afterwards: `/root/cryptopop-before-award-guard-2026-12-25-0250.dump`, 607K, custom format, timestamped 02:50 on 25 Dec (server time). The step is one chained command (`docker stop cryptopop-web-1 && pg_dump …`), so the file existing implies the stop ran first; the stop's own output was not seen by the developer. The backup has not been test-restored |
 | Pull and migrate | Source at `57611bf`. `bin/migrate`: "applying 0021_pop_award_writeoffs", "applying 0022_pop_award_tx_unique", "applying 0023_pop_award_tx_checked_at", "done: 3 applied, 94 already in place" |
 | Start the app | `bin/up cryptopop`: image built, `cryptopop-web-1` healthy on the new code |
 | Production against the rehearsed copy | Identical on all four lines: `failed=5, sent=82`; 5 archived; both indexes; and the same checksum over every award row (`md5` of all rows as JSON, ordered by id): `8a897a4e60642b3ba019f4fcd609cb46` in both databases. Taken after the app was started |
@@ -178,8 +178,7 @@ not show rotation on real rows.
 
 - **Receiving, live:** registration through the wallet, the QR and copied address, and one small deposit with
   its TSD credit. Not yet done.
-- Whether the app was stopped and a backup taken before the migrations (above). The five before-images are in
-  `pop_award_writeoffs` either way.
+- The backup has not been test-restored. The five before-images are also in `pop_award_writeoffs`.
 - The hourly run on the new code has not been observed yet.
 - The scratch database `award_rehearsal` is still on the server.
 - No award was reset or resent. The five stay written off.
