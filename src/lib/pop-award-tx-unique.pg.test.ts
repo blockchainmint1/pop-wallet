@@ -95,6 +95,16 @@ describe.skipIf(!usable)("migrations 0021 and 0022 on a real Postgres", () => {
     expect(dup.tx_hash).toBe("58ac3b7c477c385ac0bbd2fb2d9fc6de4e59add6a5912c23812ffb668a541004");
     expect(KEPT.tx_hash).toBe(dup.tx_hash);
     expect(new Set(APPROVED.map((a) => a.id)).size).toBe(6);
+    expect(WRITEOFFS).not.toMatch(/PLACEHOLDER/);
+    // As the owner read them from production on 2026-12-25.
+    expect(APPROVED.map((a) => [a.id, a.action, a.amount, a.wallet_address, a.source, a.source_id])).toEqual([
+      ["f30e564c-0ea5-4b81-91ad-28c20efac547", "absent", 10, "Tqez7PQ4toutzfZTLeHrh6Sh8SsPkoxj5R", "event_signup", "2bdd6a66-01ab-4f65-aada-0a86152a9ea9"],
+      ["29b17fa6-6a0e-4214-9302-d31c69ba9adb", "absent", 10, "TqPJxWqrUc9nArogSfcByJ1HuhXpysoQoc", "event_signup", "6c986274-ad4c-4217-a7c5-a228c78abf94"],
+      ["d91531ea-54bb-4469-a48d-870afce338eb", "absent", 10, "Tpmvp6fwnJaE7eC6qAnLq63X1riZzYHkDe", "event_signup", "628552ab-4146-4374-b31e-8e05cabd5005"],
+      ["d06d6a33-49c1-47d8-98ca-fff48f7ecda8", "absent", 10, "TkoSHiKKhb9kUKDauFZJwXrnTSuHnV4SFS", "event_signup", "dabeefa4-b795-4a7d-8629-86f9b1e41781"],
+      ["e629e01f-67d6-427a-ade2-f4727db5d063", "keep", 1, "Tq8hR2XvCX7uqNBhypHrnvgPhrufXtCsUo", "nectarpay", "591afab0-0061-4188-ab54-c893d4fc12fe"],
+      ["50ba3e5c-e982-431b-aaee-fe59a8a00487", "duplicate", 1, "Tq8hR2XvCX7uqNBhypHrnvgPhrufXtCsUo", "nectarpay", "f763349b-be2d-4ef2-965d-56a0f98ce136"],
+    ]);
   });
 
   it("the expected five: written off, their records as they stood are kept, and no other award moves", async () => {

@@ -11,6 +11,13 @@
 -- to pop_award_writeoffs before it is touched.
 --
 -- No other award is touched by this file, whatever the table holds.
+--
+-- The rows, as read from production by the owner on 2026-12-25:
+--   four event sign-up awards of 10 POP from 25 and 26 June whose recorded
+--   transaction does not exist on chain ("absent");
+--   two store-sale awards of 1 POP, made four seconds apart on 5 December for two
+--   different sales, that carry one transaction id. The grant on chain stays with
+--   the earlier ("keep"); the later ("duplicate") was never delivered.
 
 -- Nobody else may change awards while this is checked and applied. Readers are not blocked.
 SET LOCAL lock_timeout = '15s';
@@ -37,12 +44,12 @@ DECLARE
   -- "duplicate": the transaction is on chain once and belongs to the "keep" award.
   -- "keep" is listed so that it is checked too; it is not changed.
   approved CONSTANT jsonb := $approved$[
-    {"id": "00000000-0000-4000-8000-000000000001", "action": "absent",    "tx_hash": "3e508a011a72f0b460a5b7f5992262a6140874649f75f99bf5659983946d5ab8", "wallet_address": "PLACEHOLDER-1", "amount": 10, "source": "PLACEHOLDER", "source_id": "PLACEHOLDER-1"},
-    {"id": "00000000-0000-4000-8000-000000000002", "action": "absent",    "tx_hash": "a7b8c9ccf41ce7ca6bc7dd3ccdc0bda5690f0966504d3c952ed9a8c18e23c4bd", "wallet_address": "PLACEHOLDER-2", "amount": 10, "source": "PLACEHOLDER", "source_id": "PLACEHOLDER-2"},
-    {"id": "00000000-0000-4000-8000-000000000003", "action": "absent",    "tx_hash": "2060af59ffa3e69c80369f1529037f475eadc27ec3ce7ccc551fe9dbdbbefa8b", "wallet_address": "PLACEHOLDER-3", "amount": 10, "source": "PLACEHOLDER", "source_id": "PLACEHOLDER-3"},
-    {"id": "00000000-0000-4000-8000-000000000004", "action": "absent",    "tx_hash": "4a51fc03218cb2f3d4e85e45c820195a2e027f5f9c705fac5d302e7d039502dc", "wallet_address": "PLACEHOLDER-4", "amount": 10, "source": "PLACEHOLDER", "source_id": "PLACEHOLDER-4"},
-    {"id": "00000000-0000-4000-8000-000000000005", "action": "keep",      "tx_hash": "58ac3b7c477c385ac0bbd2fb2d9fc6de4e59add6a5912c23812ffb668a541004", "wallet_address": "PLACEHOLDER-5", "amount": 1,  "source": "PLACEHOLDER", "source_id": "PLACEHOLDER-5"},
-    {"id": "00000000-0000-4000-8000-000000000006", "action": "duplicate", "tx_hash": "58ac3b7c477c385ac0bbd2fb2d9fc6de4e59add6a5912c23812ffb668a541004", "wallet_address": "PLACEHOLDER-5", "amount": 1,  "source": "PLACEHOLDER", "source_id": "PLACEHOLDER-6"}
+    {"id": "f30e564c-0ea5-4b81-91ad-28c20efac547", "action": "absent",    "tx_hash": "3e508a011a72f0b460a5b7f5992262a6140874649f75f99bf5659983946d5ab8", "wallet_address": "Tqez7PQ4toutzfZTLeHrh6Sh8SsPkoxj5R", "amount": 10, "source": "event_signup", "source_id": "2bdd6a66-01ab-4f65-aada-0a86152a9ea9"},
+    {"id": "29b17fa6-6a0e-4214-9302-d31c69ba9adb", "action": "absent",    "tx_hash": "a7b8c9ccf41ce7ca6bc7dd3ccdc0bda5690f0966504d3c952ed9a8c18e23c4bd", "wallet_address": "TqPJxWqrUc9nArogSfcByJ1HuhXpysoQoc", "amount": 10, "source": "event_signup", "source_id": "6c986274-ad4c-4217-a7c5-a228c78abf94"},
+    {"id": "d91531ea-54bb-4469-a48d-870afce338eb", "action": "absent",    "tx_hash": "2060af59ffa3e69c80369f1529037f475eadc27ec3ce7ccc551fe9dbdbbefa8b", "wallet_address": "Tpmvp6fwnJaE7eC6qAnLq63X1riZzYHkDe", "amount": 10, "source": "event_signup", "source_id": "628552ab-4146-4374-b31e-8e05cabd5005"},
+    {"id": "d06d6a33-49c1-47d8-98ca-fff48f7ecda8", "action": "absent",    "tx_hash": "4a51fc03218cb2f3d4e85e45c820195a2e027f5f9c705fac5d302e7d039502dc", "wallet_address": "TkoSHiKKhb9kUKDauFZJwXrnTSuHnV4SFS", "amount": 10, "source": "event_signup", "source_id": "dabeefa4-b795-4a7d-8629-86f9b1e41781"},
+    {"id": "e629e01f-67d6-427a-ade2-f4727db5d063", "action": "keep",      "tx_hash": "58ac3b7c477c385ac0bbd2fb2d9fc6de4e59add6a5912c23812ffb668a541004", "wallet_address": "Tq8hR2XvCX7uqNBhypHrnvgPhrufXtCsUo", "amount": 1, "source": "nectarpay", "source_id": "591afab0-0061-4188-ab54-c893d4fc12fe"},
+    {"id": "50ba3e5c-e982-431b-aaee-fe59a8a00487", "action": "duplicate", "tx_hash": "58ac3b7c477c385ac0bbd2fb2d9fc6de4e59add6a5912c23812ffb668a541004", "wallet_address": "Tq8hR2XvCX7uqNBhypHrnvgPhrufXtCsUo", "amount": 1, "source": "nectarpay", "source_id": "f763349b-be2d-4ef2-965d-56a0f98ce136"}
   ]$approved$;
   n integer;
   found text;
