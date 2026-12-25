@@ -46,9 +46,24 @@ export function receivingMessage(input: {
   ].join("\n");
 }
 
+export type ReceivingChain = "base" | "ethereum";
+
+/**
+ * What this wallet itself knows about each network the bridge may name: what to call
+ * it, and which contract is USDC there. The name a member reads always comes from
+ * here, keyed by the chain, never from text in the bridge's reply; and a reply that
+ * pairs a chain with any other contract is refused.
+ */
+export const RECEIVING_CHAINS: Record<ReceivingChain, { name: string; usdc: string }> = {
+  base: { name: "Base", usdc: "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913" },
+  ethereum: { name: "Ethereum", usdc: "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48" },
+};
+
+/** A network this wallet's deposit address is confirmed to accept USDC on. */
 export type ReceivingNetwork = {
-  chain: "base" | "ethereum";
-  label: string;
+  chain: ReceivingChain;
+  /** From RECEIVING_CHAINS, by chain. */
+  name: string;
   tokens: { symbol: "USDC"; contract: string }[];
 };
 export type ReceivingReady = {
@@ -108,12 +123,24 @@ const REFUSALS: Record<string, string> = {
   partner_disabled: "TSD Bridge has deposit addresses switched off for this wallet app right now.",
   unavailable:
     "TSD Bridge isn't giving out deposit addresses right now. Don't send funds. Try again later.",
-  rate_limited: "Too many requests. Wait a minute and try again.",
+  // The bridge gives this one answer for its per-minute allowance and its daily ceiling on new
+  // wallets, with no reset time that tells them apart, so the wording promises no wait.
+  rate_limited:
+    "TSD Bridge isn't taking more requests from this wallet app right now. Try again later.",
   bad_signature: "Your wallet's approval didn't check out. Try again.",
   replay: "That approval expired or was already used. Try again.",
   binding_conflict:
     "TSD Bridge needs to review the address saved for this wallet. Don't send funds.",
   invalid_body: "TSD Bridge didn't accept the request. Try again.",
+};
+/**
+ * The wallet's own per-visitor limit, which does reset after a minute. Kept apart from
+ * the bridge's `rate_limited`, whose reset time the wallet does not know.
+ */
+export const OWN_LIMIT_REFUSAL: ReceivingNotReady = {
+  status: "not_ready",
+  code: "too_fast",
+  reason: "Too many requests. Wait a minute and try again.",
 };
 const UNEXPECTED = "TSD Bridge sent something unexpected. Don't send funds. Try again later.";
 
@@ -157,7 +184,51 @@ export function interpretReceivingReply(
   if (r.destination !== destination) return notReady("unexpected", UNEXPECTED);
   if (r.maxUsd < r.minUsd || new Set(r.networks.map((n) => n.chain)).size !== r.networks.length)
     return notReady("unexpected", UNEXPECTED);
-  return r;
+  const networks: ReceivingNetwork[] = [];
+  for (const n of r.networks) {
+    const known = RECEIVING_CHAINS[n.chain];
+    if (n.tokens[0].contract.toLowerCase() !== known.usdc.toLowerCase())
+      return notReady("unexpected", UNEXPECTED);
+    // The bridge's own label is dropped here, so nothing downstream can display it.
+    networks.push({ chain: n.chain, name: known.name, tokens: n.tokens });
+  }
+  return { ...r, networks };
+}
+
+/** "Base", "Base or Ethereum": the confirmed networks as a member reads them, in a fixed order. */
+export function networkNames(networks: Pick<ReceivingNetwork, "chain">[]): string {
+  const order: ReceivingChain[] = ["base", "ethereum"];
+  return order
+    .filter((c) => networks.some((n) => n.chain === c))
+    .map((c) => RECEIVING_CHAINS[c].name)
+    .join(" or ");
+}
+
+/**
+ * The deposit address to act on for the wallet on screen: the first candidate that was
+ * fetched for exactly this address. An address fetched for another wallet is never used.
+ */
+export function accountFor(
+  address: string | null,
+  candidates: Array<ReceivingReady | null | undefined>,
+): ReceivingReady | null {
+  if (!address) return null;
+  return candidates.find((c): c is ReceivingReady => c?.destination === address) ?? null;
+}
+
+/** A how-to-send guide, as far as matching it to a deposit address goes. */
+export type GuideNeeds = { coin: string; chain: ReceivingChain };
+
+/**
+ * Whether a guide may be shown for this deposit address: only when the address is
+ * confirmed, and the bridge confirmed the very coin and network the guide tells the
+ * member to send. With no confirmed address there is nothing a guide can safely say.
+ */
+export function guideFits(guide: GuideNeeds, account: ReceivingReady | null): boolean {
+  if (!account) return false;
+  return account.networks.some(
+    (n) => n.chain === guide.chain && n.tokens.some((t) => t.symbol === guide.coin),
+  );
 }
 
 /** "0.5%" from 50 basis points; "No fee" for zero. */

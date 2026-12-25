@@ -1,6 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import {
+  OWN_LIMIT_REFUSAL,
   RECEIVING_APPROVAL_WINDOW_MS,
   receivingAddress,
   receivingMessage,
@@ -14,11 +15,7 @@ import {
 // bridge checks it too. What protects the bridge's allowance is the check below (a request
 // is forwarded only with a valid signature from the address it names) and the limits.
 
-const SLOW_DOWN: ReceivingNotReady = {
-  status: "not_ready",
-  code: "rate_limited",
-  reason: "Too many requests. Wait a minute and try again.",
-};
+const SLOW_DOWN = OWN_LIMIT_REFUSAL;
 
 async function allowed(scope: string, limit: number, windowMs: number): Promise<boolean> {
   const { getRequest } = await import("@tanstack/react-start/server");

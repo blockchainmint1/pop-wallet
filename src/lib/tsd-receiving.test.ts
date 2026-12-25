@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { secp256k1 } from "@noble/curves/secp256k1";
 import { pubkeyToTxcAddress, signTxcMessage } from "@/lib/wallet/txc-message";
 import {
+  OWN_LIMIT_REFUSAL,
   RECEIVING_PARTNER,
   feeLabel,
   interpretNonceReply,
@@ -267,7 +268,19 @@ describe("what a nonce reply may look like", () => {
 
 describe("when a deposit address may be shown", () => {
   it("shows it for an exact, well-formed reply naming this wallet", () => {
-    expect(interpretReceivingReply(200, ready(), ADDRESS)).toEqual(ready());
+    const out = interpretReceivingReply(200, ready(), ADDRESS);
+    expect(out).toMatchObject({
+      status: "ready",
+      destination: ADDRESS,
+      depositAddress: DEPOSIT,
+      minUsd: 10,
+      maxUsd: 100000,
+      feeBps: 50,
+    });
+    expect((out as { networks: unknown }).networks).toEqual([
+      { chain: "base", name: "Base", tokens: [{ symbol: "USDC", contract: USDC_BASE }] },
+      { chain: "ethereum", name: "Ethereum", tokens: [{ symbol: "USDC", contract: USDC_ETH }] },
+    ]);
   });
 
   it("refuses a reply that names a different wallet", () => {
@@ -429,6 +442,42 @@ describe("the check made before anything is forwarded to the bridge", () => {
     ).toBe(false);
     expect(receivingRequest.safeParse({ ...good, nonce: "not-a-uuid" }).success).toBe(false);
     expect(receivingRequest.safeParse({ ...good, signature: "short" }).success).toBe(false);
+  });
+});
+
+describe("audit TSD-002: limit wording", () => {
+  // The bridge answers 429 rate_limited both for its per-minute allowance and for its daily
+  // ceiling on new wallets, with the same body and the same fixed Retry-After.
+  it.each([
+    [
+      "the per-minute allowance",
+      { error: "rate_limited", message: "Too many receiving requests. Try again later." },
+    ],
+    [
+      "the daily ceiling on new wallets",
+      { error: "rate_limited", message: "Too many receiving requests. Try again later." },
+    ],
+  ])("promises no wait time for %s, on either bridge call", (_n, body) => {
+    for (const out of [
+      interpretNonceReply(429, body),
+      interpretReceivingReply(429, body, ADDRESS),
+    ]) {
+      expect(out).toMatchObject({ status: "not_ready", code: "rate_limited" });
+      const reason = (out as { reason: string }).reason;
+      expect(reason).toBe(
+        "TSD Bridge isn't taking more requests from this wallet app right now. Try again later.",
+      );
+      expect(reason).not.toMatch(/minute|second|hour|tomorrow|\d/i);
+    }
+  });
+
+  it("keeps the one-minute advice for the wallet's own limit, which does reset in a minute", () => {
+    expect(OWN_LIMIT_REFUSAL).toEqual({
+      status: "not_ready",
+      code: "too_fast",
+      reason: "Too many requests. Wait a minute and try again.",
+    });
+    expect(OWN_LIMIT_REFUSAL.code).not.toBe("rate_limited");
   });
 });
 
