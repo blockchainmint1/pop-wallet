@@ -282,3 +282,34 @@ Consequences noted, none of them a code change in this release:
 - Rotation and the check-time write on a populated queue, in isolation.
 - Shared-issuer reconciliation (Give Wallet mints from the same key on its own server).
 - Scratch databases `award_rehearsal` and `backup_check` remain on the server.
+
+### Later on 2026-12-30: scheduled runs observed, first-time registration shown
+
+Outputs and a screenshot from the owner.
+
+**Scheduled runs** (database clock):
+
+| Timer | Runs recorded | App's answer |
+|---|---|---|
+| `pop-claims-retry` | 18:41 and 19:41, both `succeeded` | `200 {"ok":true}` both times |
+| `nectarpay-directory-sync` | 18:23 and 19:23, both `succeeded` | `200 {"status":"ok","written":0,…}` then `200 {"status":"ok","written":1,"count":1,…}` |
+
+So both timers fire on schedule, the database reaches the app, and the hourly recovery completes on the
+released code. With no award waiting, these runs do not show settlement or rotation on real rows.
+
+**First-time registration through receiving**, from a new wallet that had never been connected to the bridge:
+the panel showed "Your TSD deposit address", "Send USDC on Base or Ethereum to this address. It arrives in
+this wallet as TSD", a QR code, a `0x…` address with the copy control, "Minimum $10 · maximum $100,000 per
+deposit · No fee", the USDC-only warning and the note that the screen does not show progress. The owner
+described it as fast. This is the first first-time registration shown on the bridge's new server.
+
+Not yet reported for that wallet: that the decoded QR and the copied text equal the address shown, that the
+delivery address is that wallet's own, that reopening shows the same address, and a deposit with its TSD credit.
+
+### Still open
+
+- For the new wallet: QR and clipboard comparison, reopen, then one small USDC deposit and its TSD credit.
+- The owner's main wallet: refused by the bridge's one-route rule until the bridge serves existing routes.
+- Rotation and the check-time write on a populated queue, in isolation.
+- Shared-issuer reconciliation (Give Wallet mints from the same key on its own server).
+- Scratch databases `award_rehearsal` and `backup_check` remain on the server.
