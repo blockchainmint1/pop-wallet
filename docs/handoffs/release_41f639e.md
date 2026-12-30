@@ -220,3 +220,65 @@ code is still open.
 - Since this release, the owner has given Give Wallet the same issuer key on its own server. The two apps do
   not share the mint lock. Not part of this release; noted for the shared-issuer reconciliation.
 - Scratch databases `award_rehearsal` and `backup_check` remain on the server.
+
+## Operational findings — 2026-12-30
+
+Run by the owner on the production server; outputs pasted to the developer. Bridge facts are as reported by
+the TSD Bridge developer session from its own database reads and logs; the developer did not access the bridge.
+
+### The hourly timers did not exist (found, then restored)
+
+| Check | Result |
+|---|---|
+| `cron.job` in the production database | Empty: no timer of any kind |
+| `bin/job cryptopop list` (the server's own job list) | "no jobs for cryptopop"; 0 timetable lines |
+| `pg_cron` loaded, timer database | true, `postgres` |
+
+Migrations `0006` and `0017` define the two timers, but on this self-hosted database they were recorded as
+already applied when the schema was brought over from the previous host, and scheduled jobs do not come across
+in that move. So since the move, nothing had called `/api/public/pop-claims-retry` or
+`/api/public/nectarpay-sync` on a schedule; earlier recovery runs were triggered by hand. This predates the
+release and is not caused by it. The handoffs for `9f1ef53`, `91f9065` and the 24 Dec loose ends listed
+"that the hourly timer exists" as unverified; it did not.
+
+Restored by the owner on 2026-12-30 at about 16:12 UTC, with the same names, schedules, addresses and
+timeouts as the two migrations, as role `postgres`:
+
+| Timer | Schedule | Calls | State |
+|---|---|---|---|
+| `pop-claims-retry` | `41 * * * *` | `GET https://app.cryptopop.org/api/public/pop-claims-retry` (60 s) | active, runs as `postgres` |
+| `nectarpay-directory-sync` | `23 * * * *` | `GET https://app.cryptopop.org/api/public/nectarpay-sync` (90 s) | active, runs as `postgres` |
+
+A test call from the database to the app's `/api/public/build-id` answered `200 {"buildId":"1798645305072"}`,
+so the database can reach the app. No application code changed. **A scheduled run has not been observed yet.**
+
+Not restored: two timers from the previous host's email setup (`process-email-queue`, `cryptopop-blast-drain`).
+Both call that host's email service, which this server does not use.
+
+### Live receiving against the bridge
+
+| Step | Result |
+|---|---|
+| First attempt from the owner's wallet | Refused `partner_auth`. Cause, per the bridge session: the bridge moved to a new server on 25 Dec about 14:34 UTC and its key-protection secret was generated anew, so the key stored for `cryptopop-wallet` at 01:55 UTC that day could no longer be opened. Nothing wrong on the wallet's side |
+| Remedy | The owner replaced the key in the bridge console (bridge audit log 15:39:44 UTC) and set the new value as `TSD_PARTNER_SECRET` on the wallet's server. The developer never saw the value |
+| Second attempt, same wallet | Authenticated, then refused `binding_conflict` (409). Cause, per the bridge session: that address has a connection from the older sign-in top-up, and the bridge allows one route per address. Designed behaviour on the bridge |
+| Wallet's wording for both refusals | As built and audited: "TSD Bridge didn't recognise this wallet app. We're on it." and "TSD Bridge needs to review the address saved for this wallet. Don't send funds." No address was shown in either case |
+
+Consequences noted, none of them a code change in this release:
+
+- The owner's own wallet cannot complete the live registration test until the bridge serves existing routes.
+  The owner has asked the bridge for that change; it is a separate bridge release with its own review.
+- Per the bridge session's count, about 384 member-side addresses (365 payout or inbox addresses, 18 linked
+  wallets, 1 sign-in top-up connection) are in a state that gets the same 409. The live wallet no longer has
+  the sign-in top-up route (removed in `f374a17`), so such a member's only path today is the bridge's own site.
+- A first-time registration through receiving has not been demonstrated on the bridge's new server.
+- The bridge currently reports a 0% mint fee; the wallet displays what the bridge reports.
+
+### Still open
+
+- One observed scheduled run of each timer.
+- Live receiving from a never-registered wallet: registration, QR and copied address, one small deposit and
+  its TSD credit.
+- Rotation and the check-time write on a populated queue, in isolation.
+- Shared-issuer reconciliation (Give Wallet mints from the same key on its own server).
+- Scratch databases `award_rehearsal` and `backup_check` remain on the server.
