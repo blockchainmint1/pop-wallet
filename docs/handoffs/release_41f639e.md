@@ -313,3 +313,16 @@ delivery address is that wallet's own, that reopening shows the same address, an
 - Rotation and the check-time write on a populated queue, in isolation.
 - Shared-issuer reconciliation (Give Wallet mints from the same key on its own server).
 - Scratch databases `award_rehearsal` and `backup_check` remain on the server.
+
+### First deposit through a receiving address (2026-12-30, reported by the owner)
+
+From the new wallet registered above: the owner sent $13 of USDC to the address the panel showed and
+reported "bridge worked fine". The wallet's home screen then showed, under recent activity, "Received TSD ·
+pending  +13 TSD" and "Received  +0.10000000 TXC" dated 12/30/2026. The amount matches the deposit with the
+0% fee the panel displayed.
+
+At the time of the screenshot the TSD entry was still marked pending and the balance read 0.00, so the
+confirmed credit in the balance has not been shown to the developer yet. Which network the deposit used,
+and the comparison of the QR and copied text with the displayed address, were not reported.
+
+Open for this item: the pending entry confirming and the balance reading 13.00.
