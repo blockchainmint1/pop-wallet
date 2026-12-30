@@ -169,6 +169,13 @@
       "when": 1798329600000,
       "tag": "0023_pop_award_tx_checked_at",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1798675200000,
+      "tag": "0024_nfc_wallet_telegram",
+      "breakpoints": true
     }
   ]
 }
